@@ -1,0 +1,47 @@
+ForgetDB Part 1 verification run
+Date: 2026-11-07 05:11 UTC
+Machine: Ubuntu 24.04.5 LTS, x86_64, cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+Command: make verify-p1 (exit code 0)
+
+== Build (p1) ==
+Check  Item                       Result Detail
+V1     make all (-Werror)         PASS  cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+
+== Part 1 (Kirtan) ==
+Check  Item                       Result Detail
+V3     check_banned.sh            PASS  PASS (48 files scanned, self-test passed)
+V4     check_header_frozen.sh     PASS  fdb.h matches scripts/header.sha256
+V2     test_heap                  PASS  54244 checks, 0 failures -> PASS
+V2     test_hashmap               PASS  48486 checks, 0 failures -> PASS
+V2     test_vector_store          PASS  302 checks, 0 failures -> PASS
+V2     test_graph_invariants      PASS  7411 checks, 0 failures -> PASS
+V2     test_path_guard            PASS  173 checks, 0 failures -> PASS
+V5     test_canary                PASS  505 checks, 0 failures -> PASS
+V6     test_ops_fuzz              PASS  115224 checks, 0 failures -> PASS
+V7     test_search_recall         PASS  10254 checks, 0 failures -> PASS
+V7     recall vs recorded         PASS  measured 0.9945, recorded 0.9945, target >= 0.90
+V8     test_determinism           PASS  18914 checks, 0 failures -> PASS
+V9     test_soft_delete           PASS  1063 checks, 0 failures -> PASS
+V10    test_stubs                 PASS  23 checks, 0 failures -> PASS
+V2     fdb selftest (release)     PASS  500 records, recall@10 = 1.000, live 499, revoked 1
+V5     suite canary files         PASS  unchanged after all tests
+
+RESULT: PASS (verify p1). Log: build/verify/p1.log
+
+== Measured numbers printed by the tests ==
+canaries unchanged after the attack names, a planted symlink, a symlinked folder,
+ops: 10000 (inserts 2071, duplicate inserts 2390, searches 3058, deletes 789, refused deletes 1181, bad-input rounds 511); final live 1282, revoked 789
+OOM phase: insert failed cleanly at each of its first 10 allocations
+OOM growth: insert number 12 makes 23 allocations; failing each one in turn left the database unchanged
+OOM growth: insert number 17 makes 28 allocations; failing each one in turn left the database unchanged
+OOM growth: insert number 65 makes 16 allocations; failing each one in turn left the database unchanged
+RECALL@10 0.9945
+fixture: N=2000 dim=32 clusters=20 spread=8.0 seed=20261106 queries=200; M=16 efC=100 efS=64
+exact fallbacks: 0
+  ef_search=10  recall@10=0.8620  graph distance calls per query=167 (brute force: 2000)
+  ef_search=16  recall@10=0.9275  graph distance calls per query=213 (brute force: 2000)
+  ef_search=32  recall@10=0.9780  graph distance calls per query=327 (brute force: 2000)
+  ef_search=64  recall@10=0.9945  graph distance calls per query=523 (brute force: 2000)
+graph hash: build A 5af9624963025134, build B 5af9624963025134, reversed order 8552f0d4f217d474
+soft delete: hidden from results; search near it read the revoked vector 1 time(s)
+stub functions still unimplemented and side-effect free: 7

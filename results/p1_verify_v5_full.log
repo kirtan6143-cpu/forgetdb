@@ -1,0 +1,129 @@
+===== build: make --no-print-directory all =====
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c src/cli/fdb_main.c -o build/rel/obj/src/cli/fdb_main.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c src/core/delete.c -o build/rel/obj/src/core/delete.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c src/core/distance.c -o build/rel/obj/src/core/distance.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c src/core/exact.c -o build/rel/obj/src/core/exact.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c src/core/fdb.c -o build/rel/obj/src/core/fdb.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c src/core/fdb_alloc.c -o build/rel/obj/src/core/fdb_alloc.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c src/core/graph.c -o build/rel/obj/src/core/graph.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c src/core/hashmap.c -o build/rel/obj/src/core/hashmap.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c src/core/heap.c -o build/rel/obj/src/core/heap.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c src/core/rebuild.c -o build/rel/obj/src/core/rebuild.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c src/core/repair.c -o build/rel/obj/src/core/repair.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c src/core/reverse.c -o build/rel/obj/src/core/reverse.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c src/core/search.c -o build/rel/obj/src/core/search.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c src/core/vector_store.c -o build/rel/obj/src/core/vector_store.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c src/safety/fdb_path.c -o build/rel/obj/src/safety/fdb_path.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c src/safety/fdb_wipe.c -o build/rel/obj/src/safety/fdb_wipe.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c src/storage/persist.c -o build/rel/obj/src/storage/persist.o
+ar rcs build/rel/libforgetdb.a build/rel/obj/src/core/delete.o build/rel/obj/src/core/distance.o build/rel/obj/src/core/exact.o build/rel/obj/src/core/fdb.o build/rel/obj/src/core/fdb_alloc.o build/rel/obj/src/core/graph.o build/rel/obj/src/core/hashmap.o build/rel/obj/src/core/heap.o build/rel/obj/src/core/rebuild.o build/rel/obj/src/core/repair.o build/rel/obj/src/core/reverse.o build/rel/obj/src/core/search.o build/rel/obj/src/core/vector_store.o build/rel/obj/src/safety/fdb_path.o build/rel/obj/src/safety/fdb_wipe.o build/rel/obj/src/storage/persist.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support build/rel/obj/src/cli/fdb_main.o build/rel/libforgetdb.a -o build/rel/bin/fdb -lm
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c tests/test_canary.c -o build/rel/obj/tests/test_canary.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c tests/support/gen_clusters.c -o build/rel/obj/tests/support/gen_clusters.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support build/rel/obj/tests/test_canary.o build/rel/obj/tests/support/gen_clusters.o build/rel/libforgetdb.a -o build/rel/tests/test_canary -lm
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c tests/test_determinism.c -o build/rel/obj/tests/test_determinism.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support build/rel/obj/tests/test_determinism.o build/rel/obj/tests/support/gen_clusters.o build/rel/libforgetdb.a -o build/rel/tests/test_determinism -lm
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c tests/test_graph_invariants.c -o build/rel/obj/tests/test_graph_invariants.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support build/rel/obj/tests/test_graph_invariants.o build/rel/obj/tests/support/gen_clusters.o build/rel/libforgetdb.a -o build/rel/tests/test_graph_invariants -lm
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c tests/test_hashmap.c -o build/rel/obj/tests/test_hashmap.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support build/rel/obj/tests/test_hashmap.o build/rel/obj/tests/support/gen_clusters.o build/rel/libforgetdb.a -o build/rel/tests/test_hashmap -lm
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c tests/test_heap.c -o build/rel/obj/tests/test_heap.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support build/rel/obj/tests/test_heap.o build/rel/obj/tests/support/gen_clusters.o build/rel/libforgetdb.a -o build/rel/tests/test_heap -lm
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c tests/test_ops_fuzz.c -o build/rel/obj/tests/test_ops_fuzz.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support build/rel/obj/tests/test_ops_fuzz.o build/rel/obj/tests/support/gen_clusters.o build/rel/libforgetdb.a -o build/rel/tests/test_ops_fuzz -lm
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c tests/test_path_guard.c -o build/rel/obj/tests/test_path_guard.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support build/rel/obj/tests/test_path_guard.o build/rel/obj/tests/support/gen_clusters.o build/rel/libforgetdb.a -o build/rel/tests/test_path_guard -lm
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c tests/test_search_recall.c -o build/rel/obj/tests/test_search_recall.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support build/rel/obj/tests/test_search_recall.o build/rel/obj/tests/support/gen_clusters.o build/rel/libforgetdb.a -o build/rel/tests/test_search_recall -lm
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c tests/test_soft_delete.c -o build/rel/obj/tests/test_soft_delete.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support build/rel/obj/tests/test_soft_delete.o build/rel/obj/tests/support/gen_clusters.o build/rel/libforgetdb.a -o build/rel/tests/test_soft_delete -lm
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c tests/test_stubs.c -o build/rel/obj/tests/test_stubs.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support build/rel/obj/tests/test_stubs.o build/rel/obj/tests/support/gen_clusters.o build/rel/libforgetdb.a -o build/rel/tests/test_stubs -lm
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c tests/test_vector_store.c -o build/rel/obj/tests/test_vector_store.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support build/rel/obj/tests/test_vector_store.o build/rel/obj/tests/support/gen_clusters.o build/rel/libforgetdb.a -o build/rel/tests/test_vector_store -lm
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c tests/test_canary.c -o build/san/obj/tests/test_canary.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c tests/support/gen_clusters.c -o build/san/obj/tests/support/gen_clusters.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c src/core/delete.c -o build/san/obj/src/core/delete.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c src/core/distance.c -o build/san/obj/src/core/distance.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c src/core/exact.c -o build/san/obj/src/core/exact.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c src/core/fdb.c -o build/san/obj/src/core/fdb.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c src/core/fdb_alloc.c -o build/san/obj/src/core/fdb_alloc.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c src/core/graph.c -o build/san/obj/src/core/graph.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c src/core/hashmap.c -o build/san/obj/src/core/hashmap.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c src/core/heap.c -o build/san/obj/src/core/heap.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c src/core/rebuild.c -o build/san/obj/src/core/rebuild.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c src/core/repair.c -o build/san/obj/src/core/repair.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c src/core/reverse.c -o build/san/obj/src/core/reverse.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c src/core/search.c -o build/san/obj/src/core/search.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c src/core/vector_store.c -o build/san/obj/src/core/vector_store.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c src/safety/fdb_path.c -o build/san/obj/src/safety/fdb_path.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c src/safety/fdb_wipe.c -o build/san/obj/src/safety/fdb_wipe.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c src/storage/persist.c -o build/san/obj/src/storage/persist.o
+ar rcs build/san/libforgetdb.a build/san/obj/src/core/delete.o build/san/obj/src/core/distance.o build/san/obj/src/core/exact.o build/san/obj/src/core/fdb.o build/san/obj/src/core/fdb_alloc.o build/san/obj/src/core/graph.o build/san/obj/src/core/hashmap.o build/san/obj/src/core/heap.o build/san/obj/src/core/rebuild.o build/san/obj/src/core/repair.o build/san/obj/src/core/reverse.o build/san/obj/src/core/search.o build/san/obj/src/core/vector_store.o build/san/obj/src/safety/fdb_path.o build/san/obj/src/safety/fdb_wipe.o build/san/obj/src/storage/persist.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support build/san/obj/tests/test_canary.o build/san/obj/tests/support/gen_clusters.o build/san/libforgetdb.a -o build/san/tests/test_canary -lm
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c tests/test_determinism.c -o build/san/obj/tests/test_determinism.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support build/san/obj/tests/test_determinism.o build/san/obj/tests/support/gen_clusters.o build/san/libforgetdb.a -o build/san/tests/test_determinism -lm
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c tests/test_graph_invariants.c -o build/san/obj/tests/test_graph_invariants.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support build/san/obj/tests/test_graph_invariants.o build/san/obj/tests/support/gen_clusters.o build/san/libforgetdb.a -o build/san/tests/test_graph_invariants -lm
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c tests/test_hashmap.c -o build/san/obj/tests/test_hashmap.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support build/san/obj/tests/test_hashmap.o build/san/obj/tests/support/gen_clusters.o build/san/libforgetdb.a -o build/san/tests/test_hashmap -lm
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c tests/test_heap.c -o build/san/obj/tests/test_heap.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support build/san/obj/tests/test_heap.o build/san/obj/tests/support/gen_clusters.o build/san/libforgetdb.a -o build/san/tests/test_heap -lm
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c tests/test_ops_fuzz.c -o build/san/obj/tests/test_ops_fuzz.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support build/san/obj/tests/test_ops_fuzz.o build/san/obj/tests/support/gen_clusters.o build/san/libforgetdb.a -o build/san/tests/test_ops_fuzz -lm
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c tests/test_path_guard.c -o build/san/obj/tests/test_path_guard.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support build/san/obj/tests/test_path_guard.o build/san/obj/tests/support/gen_clusters.o build/san/libforgetdb.a -o build/san/tests/test_path_guard -lm
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c tests/test_search_recall.c -o build/san/obj/tests/test_search_recall.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support build/san/obj/tests/test_search_recall.o build/san/obj/tests/support/gen_clusters.o build/san/libforgetdb.a -o build/san/tests/test_search_recall -lm
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c tests/test_soft_delete.c -o build/san/obj/tests/test_soft_delete.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support build/san/obj/tests/test_soft_delete.o build/san/obj/tests/support/gen_clusters.o build/san/libforgetdb.a -o build/san/tests/test_soft_delete -lm
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c tests/test_stubs.c -o build/san/obj/tests/test_stubs.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support build/san/obj/tests/test_stubs.o build/san/obj/tests/support/gen_clusters.o build/san/libforgetdb.a -o build/san/tests/test_stubs -lm
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support -MMD -MP -c tests/test_vector_store.c -o build/san/obj/tests/test_vector_store.o
+cc -std=c17 -Wall -Wextra -Wpedantic -Werror -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Iinclude -Isrc/core -Isrc/safety -Isrc/storage -Itools -Itests/support build/san/obj/tests/test_vector_store.o build/san/obj/tests/support/gen_clusters.o build/san/libforgetdb.a -o build/san/tests/test_vector_store -lm
+===== check_banned: bash scripts/check_banned.sh =====
+check_banned: PASS (48 files scanned, self-test passed)
+===== header: bash scripts/check_header_frozen.sh =====
+check_header_frozen: PASS (51092057f2bf5b96a6276789f0c2f146feb0c29d2a1673990360955d14bc05dc)
+===== test_heap: build/san/tests/test_heap =====
+test_heap: 54244 checks, 0 failures -> PASS
+===== test_hashmap: build/san/tests/test_hashmap =====
+test_hashmap: 48486 checks, 0 failures -> PASS
+===== test_vector_store: build/san/tests/test_vector_store =====
+test_vector_store: 302 checks, 0 failures -> PASS
+===== test_graph_invariants: build/san/tests/test_graph_invariants =====
+test_graph_invariants: 7411 checks, 0 failures -> PASS
+===== test_path_guard: build/san/tests/test_path_guard =====
+test_path_guard: 184 checks, 0 failures -> PASS
+===== test_canary: build/san/tests/test_canary =====
+canaries unchanged after the attack names, a planted symlink, a symlinked folder,
+2000 random names and an engine workload
+test_canary: 505 checks, 0 failures -> PASS
+===== test_ops_fuzz: build/san/tests/test_ops_fuzz =====
+ops: 10000 (inserts 2071, duplicate inserts 2390, searches 3058, deletes 789, refused deletes 1181, bad-input rounds 511); final live 1282, revoked 789
+OOM phase: insert failed cleanly at each of its first 10 allocations
+OOM growth: insert number 12 makes 23 allocations; failing each one in turn left the database unchanged
+OOM growth: insert number 17 makes 28 allocations; failing each one in turn left the database unchanged
+OOM growth: insert number 65 makes 16 allocations; failing each one in turn left the database unchanged
+test_ops_fuzz: 115224 checks, 0 failures -> PASS
+===== test_search_recall: build/san/tests/test_search_recall =====
+RECALL@10 0.9945
+fixture: N=2000 dim=32 clusters=20 spread=8.0 seed=20261106 queries=200; M=16 efC=100 efS=64
+exact fallbacks: 0
+  ef_search=10  recall@10=0.8620  graph distance calls per query=167 (brute force: 2000)
+  ef_search=16  recall@10=0.9275  graph distance calls per query=213 (brute force: 2000)
+  ef_search=32  recall@10=0.9780  graph distance calls per query=327 (brute force: 2000)
+  ef_search=64  recall@10=0.9945  graph distance calls per query=523 (brute force: 2000)
+test_search_recall: 10254 checks, 0 failures -> PASS
+===== test_determinism: build/san/tests/test_determinism =====
+graph hash: build A 5af9624963025134, build B 5af9624963025134, reversed order 8552f0d4f217d474
+test_determinism: 18914 checks, 0 failures -> PASS
+===== test_soft_delete: build/san/tests/test_soft_delete =====
+soft delete: hidden from results; search near it read the revoked vector 1 time(s)
+test_soft_delete: 1063 checks, 0 failures -> PASS
+===== test_stubs: build/san/tests/test_stubs =====
+stub functions still unimplemented and side-effect free: 7
+test_stubs: 23 checks, 0 failures -> PASS
+===== selftest: build/rel/bin/fdb selftest =====
+selftest: 500 records, recall@10 = 1.000, live 499, revoked 1
+selftest: PASS

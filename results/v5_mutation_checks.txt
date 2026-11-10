@@ -1,0 +1,2 @@
+cleanup_ancestor: detected (exit 1); test_path_guard: 184 checks, 1 failures -> FAIL
+unsafe_writer: detected (exit 1); test_path_guard: 184 checks, 5 failures -> FAIL

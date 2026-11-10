@@ -1,0 +1,6 @@
+# Keep Unix line endings even when cloned on Windows (WSL scripts break on CRLF).
+* text=auto eol=lf
+*.sh text eol=lf
+Makefile text eol=lf
+*.bin binary
+*.fvecs binary

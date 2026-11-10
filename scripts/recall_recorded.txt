@@ -1,0 +1,5 @@
+0.9945
+# Recall@10 recorded at Part 1 handoff by tests/test_search_recall.c
+# (2,000 clustered 32-D vectors, 20 clusters, spread 8.0, seed 20261106,
+# 200 queries, M=16 efC=100 efS=64). Check V7 fails if a run is below 0.90
+# or more than 0.02 below this value. Update only with a saved run in results/.
