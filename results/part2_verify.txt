@@ -1,4 +1,4 @@
-# Part 2 verification, 2026-11-30T18:58Z, cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, leak detection ON
+# Part 2 verification (guide-aligned), 2026-11-30T20:06Z, cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, leak detection ON
 ## make verify (p1 + a + b)
 
 == Build (all) ==
@@ -7,7 +7,7 @@ V1     make all (-Werror)         PASS  cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3
 
 == Part 1 (Kirtan) ==
 Check  Item                       Result Detail
-V3     check_banned.sh            PASS  PASS (70 files scanned, self-test passed)
+V3     check_banned.sh            PASS  PASS (72 files scanned, self-test passed)
 V4     check_header_frozen.sh     PASS  fdb.h matches scripts/header.sha256
 V2     test_heap                  PASS  54244 checks, 0 failures -> PASS
 V2     test_hashmap               PASS  48486 checks, 0 failures -> PASS
@@ -26,14 +26,14 @@ V5     suite canary files         PASS  unchanged after all tests
 
 == Part 2a (Friend A) ==
 Check  Item                       Result Detail
-V11    test_persist               PASS  32716 checks, 0 failures -> PASS
+V11    test_persist               PASS  53704 checks, 0 failures -> PASS
 V12    test_audit_faults          PASS  95 checks, 0 failures -> PASS
 V2     test_receipts              SKIP  optional, not written
 
 == Part 2b (Friend B) ==
 Check  Item                       Result Detail
 V13    test_rebuild               PASS  3282 checks, 0 failures -> PASS
-V13    test_repair                PASS  8290 checks, 0 failures -> PASS
+V13    test_repair                PASS  7970 checks, 0 failures -> PASS
 V2     test_counterfactual        PASS  96 checks, 0 failures -> PASS
 
 RESULT: PASS (verify all). Log: build/verify/all.log
@@ -48,7 +48,7 @@ V1     make all (-Werror)         PASS  cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3
 Check  Item                       Result Detail
 V2     test_audit_faults          PASS  95 checks, 0 failures -> PASS
 V2     test_canary                PASS  504 checks, 0 failures -> PASS
-V2     test_coordinator           PASS  3795 checks, 0 failures -> PASS
+V2     test_coordinator           PASS  4755 checks, 0 failures -> PASS
 V2     test_counterfactual        PASS  96 checks, 0 failures -> PASS
 V2     test_determinism           PASS  18914 checks, 0 failures -> PASS
 V2     test_graph_invariants      PASS  7411 checks, 0 failures -> PASS
@@ -56,9 +56,9 @@ V2     test_hashmap               PASS  48486 checks, 0 failures -> PASS
 V2     test_heap                  PASS  54244 checks, 0 failures -> PASS
 V2     test_ops_fuzz              PASS  115224 checks, 0 failures -> PASS
 V2     test_path_guard            PASS  188 checks, 0 failures -> PASS
-V2     test_persist               PASS  32716 checks, 0 failures -> PASS
+V2     test_persist               PASS  53704 checks, 0 failures -> PASS
 V2     test_rebuild               PASS  3282 checks, 0 failures -> PASS
-V2     test_repair                PASS  8290 checks, 0 failures -> PASS
+V2     test_repair                PASS  7970 checks, 0 failures -> PASS
 V2     test_search_recall         PASS  10254 checks, 0 failures -> PASS
 V2     test_soft_delete           PASS  1063 checks, 0 failures -> PASS
 V2     test_stubs                 PASS  1 checks, 0 failures -> PASS

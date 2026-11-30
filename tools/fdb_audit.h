@@ -1,6 +1,7 @@
 /*
- * audit_scan.h - the independent read-only scanner behind `fdb-audit`
- * (Friend A, tasks A4/A5). Scope and limits: docs/THREAT_MODEL.md.
+ * fdb_audit.h - types of the independent read-only scanner `fdb-audit`
+ * (tools/fdb_audit.c; Friend A, stops A4/A5). Scope and limits:
+ * docs/THREAT_MODEL.md.
  *
  * Independence rule (ARCHITECTURE section 7): this code has its OWN parser
  * of docs/FORMAT.md. It never calls engine code to learn where copies are;
@@ -8,11 +9,15 @@
  * (fdb_path_open_input) and opendir/readdir to list the folder.
  * scripts/check_banned.sh checks it for writes (rule R4).
  *
- * It lives in its own file so that tests/test_audit_faults.c can compile it
- * in (#include "audit_scan.c") and call it without starting a process.
+ * Tests may not start programs (no exec), so tests/test_audit_faults.c,
+ * tests/test_coordinator.c and fdb-bench compile the scanner in with
+ *     #define FDB_AUDIT_NO_MAIN
+ *     #include "fdb_audit.c"
+ * and call audit_scan() directly. The program and the tests therefore run
+ * exactly the same scanner code.
  */
-#ifndef FDB_AUDIT_SCAN_H
-#define FDB_AUDIT_SCAN_H
+#ifndef FDB_AUDIT_H
+#define FDB_AUDIT_H
 
 #include <stddef.h>
 #include <stdint.h>

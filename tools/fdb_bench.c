@@ -14,24 +14,30 @@
  * plus NAME.txt with the run metadata. Each trial builds its worlds fresh
  * (worlds.c). For REPAIR and REBUILD it also builds a saved copy in
  * --dbdir (a DATABASE folder the engine writes; reused between trials) and
- * times the first --audit-sample release deletes through the full
- * coordinator (intent, write, scan, log), then runs the independent
- * scanner (audit_scan.c) once and times it.
+ * times the first --audit-sample release deletes through
+ * fdb_delete_in_folder (intent, coordinator, write, scan, log), then runs
+ * the independent scanner (tools/fdb_audit.c, compiled in) once and times it.
  *
  * Timings are only meaningful from the release build (build/rel, -O2, no
  * sanitizers); the metadata says which build produced them.
  */
+#ifndef _POSIX_C_SOURCE
+#define _POSIX_C_SOURCE 200809L /* lstat (the compiled-in scanner) and uname */
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/utsname.h>
 
-#include "audit_scan.h"
 #include "csv_writer.h"
+#include "durable.h"
 #include "fdb.h"
 #include "fdb_internal.h"
 #include "tool_io.h"
 #include "worlds.h"
+
+#define FDB_AUDIT_NO_MAIN /* the independent scanner, compiled in (tools/fdb_audit.c) */
+#include "fdb_audit.c"
 
 #if defined(__SANITIZE_ADDRESS__)
 #define BUILD_KIND "sanitizer build (timings NOT valid)"
@@ -101,15 +107,15 @@ static FdbStatus audited(const WorldsConfig *c, const char *dbdir, size_t sample
     if ((s = fdb_insert(db, (FdbId)i, c->data + i * c->dim)) != FDB_OK) goto done;
   if ((s = fdb_save(db, dbdir)) != FDB_OK) goto done;
   for (i = 0; i < sample; i++) {
-    const FdbDeleteTrace *t = &db->last_delete;
-    if ((s = fdb_delete(db, c->del[i], c->mode)) != FDB_OK) goto done;
-    a->total += t->total_ms;
-    a->mutate += t->mutate_ms;
-    a->scrub += t->scrub_ms;
-    a->validate += t->validate_ms;
-    a->write += t->write_ms;
-    a->scan += t->scan_ms;
-    a->fallbacks += t->used_rebuild_fallback;
+    FdbFolderTrace t;
+    if ((s = fdb_delete_in_folder(db, dbdir, c->del[i], c->mode, &t)) != FDB_OK) goto done;
+    a->total += t.total_ms;
+    a->mutate += t.mem.mutate_ms;
+    a->scrub += t.mem.scrub_ms;
+    a->validate += t.mem.validate_ms;
+    a->write += t.write_ms;
+    a->scan += t.scan_ms;
+    a->fallbacks += t.mem.used_rebuild_fallback;
   }
   a->n = sample;
   if (sample) {

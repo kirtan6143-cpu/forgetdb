@@ -11,6 +11,8 @@
 #include "fdb.h"
 #include "fdb_internal.h" /* trace prints the internal lists (teaching aid) */
 #include "fdb_path.h"     /* database commands: all file access through the path layer */
+#include "durable.h"
+#include "persist.h"
 #include "recovery.h"
 
 static void usage(void) {
@@ -247,7 +249,7 @@ static int cmd_build(int argc, char **argv) {
   free(data);
   s = fdb_save(db, argv[2]);
   if (s == FDB_OK) printf("fdb: built %s: %zu records, dim %u, M %u, efC %u, efS %u, generation %llu\n", argv[2], n, dim,
-                          o.M, o.ef_construction, o.ef_search, (unsigned long long)db->generation);
+                          o.M, o.ef_construction, o.ef_search, (unsigned long long)persist_disk_generation(argv[2]));
   fdb_close(db);
   return s == FDB_OK ? 0 : fail_status("save", s);
 }
@@ -270,7 +272,7 @@ static int cmd_info(int argc, char **argv) {
   (void)fdb_stats(db, &st);
   printf("folder:     %s\ngeneration: %llu\noptions:    dim %u, M %u, efC %u, efS %u\n"
          "records:    %u (live %llu, revoked %llu, zeroed %llu)\n",
-         db->dir, (unsigned long long)db->generation, db->opt.dim, db->opt.M, db->opt.ef_construction,
+         argv[2], (unsigned long long)persist_disk_generation(argv[2]), db->opt.dim, db->opt.M, db->opt.ef_construction,
          db->opt.ef_search, db->n_nodes, (unsigned long long)st.live_count, (unsigned long long)st.revoked_count,
          (unsigned long long)st.zeroed_count);
   fdb_close(db);
@@ -344,17 +346,31 @@ static int cmd_delete(int argc, char **argv) {
   else if (strcmp(mode, "rebuild") == 0) m = FDB_DEL_REBUILD;
   else { usage(); return 2; }
   if (!open_db(argv[2], &db)) return 1;
-  s = fdb_delete(db, (FdbId)id, m);
-  if (s == FDB_OK && m == FDB_DEL_SOFT) s = fdb_save(db, argv[2]); /* release modes write their own files */
-  if (s == FDB_OK) {
-    const FdbDeleteTrace *t = &db->last_delete;
-    printf("fdb: deleted id %llu (%s), generation %llu\n", (unsigned long long)id, mode, (unsigned long long)db->generation);
-    if (m == FDB_DEL_SOFT)
-      printf("     soft delete: hidden from results, but its vector is still stored in vectors.bin\n");
-    else
+  if (m == FDB_DEL_SOFT) {
+    /* soft delete: hide, then save (the vector stays in vectors.bin) */
+    s = fdb_delete(db, (FdbId)id, m);
+    if (s == FDB_OK) s = fdb_save(db, argv[2]);
+    if (s == FDB_OK)
+      printf("fdb: deleted id %llu (soft), generation %llu\n"
+             "     hidden from results, but its vector is still stored in vectors.bin\n",
+             (unsigned long long)id, (unsigned long long)persist_disk_generation(argv[2]));
+  } else {
+    /* release delete (team guide, stop A5): the engine handle does not
+     * remember a folder, so this command does the folder steps around the
+     * coordinator: write pending.bin, fdb_delete, save a new generation,
+     * scan it, log the event, remove pending.bin (fdb_delete_in_folder) */
+    FdbFolderTrace t;
+    s = fdb_delete_in_folder(db, argv[2], (FdbId)id, m, &t);
+    if (s == FDB_OK) {
+      printf("fdb: deleted id %llu (%s), generation %llu: erased, written, scanned, logged\n", (unsigned long long)id,
+             mode, (unsigned long long)t.generation);
       printf("     mutate %.3f ms, scrub %.3f ms, validate %.3f ms, write %.3f ms, scan %.3f ms, total %.3f ms%s\n",
-             t->mutate_ms, t->scrub_ms, t->validate_ms, t->write_ms, t->scan_ms, t->total_ms,
-             t->used_rebuild_fallback ? " (repair failed: rebuild fallback used)" : "");
+             t.mem.mutate_ms, t.mem.scrub_ms, t.mem.validate_ms, t.write_ms, t.scan_ms, t.total_ms,
+             t.mem.used_rebuild_fallback ? " (repair failed: rebuild fallback used)" : "");
+      printf("     check it independently: fdb-audit scan %s\n", argv[2]);
+    } else if (persist_file_exists(argv[2], "pending.bin")) {
+      fprintf(stderr, "fdb: the delete did not finish; pending.bin blocks the folder: run `fdb recover %s`\n", argv[2]);
+    }
   }
   fdb_close(db);
   return s == FDB_OK ? 0 : fail_status("delete", s);

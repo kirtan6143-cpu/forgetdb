@@ -1,11 +1,11 @@
 clu128 indegree  f=0.010 seed=1 soft    recall_h=0.9775 recall_c=0.9810 disagree=0.0850 H==C=0 per_delete=0.000ms audit=-
-clu128 indegree  f=0.010 seed=1 repair  recall_h=0.9745 recall_c=0.9810 disagree=0.0750 H==C=0 per_delete=34.554ms audit=PASS
-clu128 indegree  f=0.010 seed=1 rebuild recall_h=0.9810 recall_c=0.9810 disagree=0.0000 H==C=1 per_delete=2822.518ms audit=PASS
+clu128 indegree  f=0.010 seed=1 repair  recall_h=0.9745 recall_c=0.9810 disagree=0.0750 H==C=0 per_delete=40.548ms audit=PASS
+clu128 indegree  f=0.010 seed=1 rebuild recall_h=0.9810 recall_c=0.9810 disagree=0.0000 H==C=1 per_delete=2616.310ms audit=PASS
 clu128 indegree  f=0.100 seed=1 soft    recall_h=0.9675 recall_c=0.9860 disagree=0.2500 H==C=0 per_delete=0.000ms audit=-
-clu128 indegree  f=0.100 seed=1 repair  recall_h=0.9755 recall_c=0.9860 disagree=0.1250 H==C=0 per_delete=33.385ms audit=PASS
-clu128 indegree  f=0.100 seed=1 rebuild recall_h=0.9860 recall_c=0.9860 disagree=0.0000 H==C=1 per_delete=2457.217ms audit=PASS
+clu128 indegree  f=0.100 seed=1 repair  recall_h=0.9755 recall_c=0.9860 disagree=0.1250 H==C=0 per_delete=29.849ms audit=PASS
+clu128 indegree  f=0.100 seed=1 rebuild recall_h=0.9860 recall_c=0.9860 disagree=0.0000 H==C=1 per_delete=2633.418ms audit=PASS
 clu128 indegree  f=0.300 seed=1 soft    recall_h=0.9165 recall_c=0.9815 disagree=0.4500 H==C=0 per_delete=0.000ms audit=-
-clu128 indegree  f=0.300 seed=1 repair  recall_h=0.8755 recall_c=0.9815 disagree=0.2000 H==C=0 per_delete=29.636ms audit=PASS
-clu128 indegree  f=0.300 seed=1 rebuild recall_h=0.9815 recall_c=0.9815 disagree=0.0000 H==C=1 per_delete=2858.407ms audit=PASS
+clu128 indegree  f=0.300 seed=1 repair  recall_h=0.8755 recall_c=0.9815 disagree=0.2000 H==C=0 per_delete=30.521ms audit=PASS
+clu128 indegree  f=0.300 seed=1 rebuild recall_h=0.9815 recall_c=0.9815 disagree=0.0000 H==C=1 per_delete=2585.976ms audit=PASS
 fdb-bench: 9 rows written to results/b5_indegree_clu128.csv (FDB_OK); problems: 0
 exit=0

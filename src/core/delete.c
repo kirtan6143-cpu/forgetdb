@@ -8,43 +8,41 @@
 #include <string.h>
 #include <time.h>
 
+#include "delete.h"
 #include "fdb_internal.h"
-#include "persist.h"
 
 /* ===================== Friend A starts here =====================
  *
- * Coordinator for FDB_DEL_REPAIR and FDB_DEL_REBUILD (ARCHITECTURE 4.4).
- * Order, as implemented below:
- *   1. pause queries (v1: single-threaded, so nothing to do)
- *   2. persist revocation intent to pending.bin (atomic replace + folder sync)
- *   3. mutate: REPAIR  -> fdb_repair_delete(db, slot)                (Friend B)
- *              REBUILD -> mark the node REVOKED if it is LIVE, then
- *                         fdb_rebuild_live(db)                      (Friend B)
- *      on repair failure: one rebuild attempt (the node is isolated first);
- *      the trace records that the fallback was used; if the rebuild fails
- *      too, the error is returned
- *   4. scrub owned ranges in RAM: fdb_scrub_slot(db, slot)
- *   5. validate: fdb_check_invariants must return FDB_OK
- *      (moved BEFORE writing, so a broken graph is never written)
- *   6. write the changed state as a new generation (atomic replace)
- *   7. scan the written files (persist_verify: re-read with checksums; the
- *      ZEROED slot is zero on disk, files equal memory, no leftover .tmp)
- *   8. commit evidence: append to events.bin, then remove pending.bin
+ * Coordinator for FDB_DEL_REPAIR and FDB_DEL_REBUILD (ARCHITECTURE 4.4,
+ * Part 2 Team Guide stop A5). The engine handle does not remember a
+ * folder, so this function does the in-memory steps; the folder steps
+ * (2, 5, 7, 8 below) are done around it by fdb_delete_in_folder
+ * (src/storage/durable.c), which the `fdb delete DIR --id N --mode ...`
+ * command calls. The full order, with who does each step:
+ *   1. pause queries                  here (single-threaded v1: nothing to do)
+ *   2. write pending.bin              fdb_delete_in_folder, BEFORE calling us
+ *   3a. hide first: LIVE -> REVOKED   here (moves the entry point off the node,
+ *                                     so repair's reachability check starts
+ *                                     from a node that stays)
+ *   3b. change the graph              here: REPAIR -> fdb_repair_delete (B);
+ *                                     on failure ONE fdb_rebuild_live attempt,
+ *                                     recorded in the trace. REBUILD ->
+ *                                     fdb_rebuild_live (B)
+ *   4. wipe the bytes in memory       here: fdb_scrub_slot
+ *   6. validate                       here: fdb_check_invariants
+ *   5. save the changed files         fdb_delete_in_folder (new generation)
+ *   7. scan the saved files           fdb_delete_in_folder (persist_verify)
+ *   8. record evidence, remove
+ *      pending.bin                    fdb_delete_in_folder (events.bin)
  *   9. resume
- * Any I/O, format, invariant or scan failure: the handle is BLOCKED
- * (db->blocked = 1: fdb_save and fdb_delete refuse) and the error is
- * returned, never FDB_OK. If pending.bin was written it stays, so the
- * folder cannot be reopened until `fdb recover` finishes or refuses.
+ * (Validation runs before saving, so a broken graph is never written.)
+ * Any failure returns the error, never FDB_OK. If the folder steps had
+ * started, pending.bin stays, so the folder cannot be reopened until
+ * `fdb recover` finishes or refuses the delete.
  *
- * A database that was never saved or opened (db->dir empty) has no files:
- * steps 2, 6, 7 and 8 are skipped and the delete is in memory only.
- *
- * Why the target's vector is never read after step 3 starts: repair (and
- * the fallback) first revokes the node and removes all its edges, so no
- * search can reach it; rebuild clears every edge before linking LIVE
- * nodes only; exact search never reads non-LIVE slots. So even a search on
- * a blocked handle keeps output and traversal safety (only quality may
- * suffer, and the exact fallback covers that).
+ * Why the target's vector is never read once step 3 starts: it is REVOKED
+ * and repair removes all its edges first (rebuild removes every edge), so
+ * no search can reach it, and exact search never reads non-LIVE slots.
  *
  * `node` may be LIVE or REVOKED (a soft-deleted record being erased).
  */
@@ -54,119 +52,65 @@ static double now_ms(void) {
   return (double)ts.tv_sec * 1000.0 + (double)ts.tv_nsec / 1e6;
 }
 
-static FdbStatus blocked_fail(Fdb *db, FdbDeleteTrace *t, double t0, FdbStatus s) {
-  db->blocked = 1;
+/* the last release delete's trace and the handle it belongs to (see delete.h) */
+static const Fdb *g_trace_db = NULL;
+static FdbDeleteTrace g_trace;
+
+FdbDeleteTrace fdb_last_delete(const Fdb *db) {
+  FdbDeleteTrace none;
+  if (db != NULL && db == g_trace_db) return g_trace;
+  memset(&none, 0, sizeof none);
+  return none;
+}
+
+static FdbStatus finish(const Fdb *db, FdbDeleteTrace *t, double t0, FdbStatus s) {
   t->total_ms = now_ms() - t0;
-  db->last_delete = *t;
-  return s == FDB_OK ? FDB_ERR_INVARIANT : s; /* never report success on this path */
+  t->ok = s == FDB_OK;
+  g_trace = *t;
+  g_trace_db = db;
+  return s;
 }
 
 static FdbStatus delete_release(Fdb *db, uint32_t node, FdbDeleteMode mode) {
   FdbDeleteTrace t;
   double t0 = now_ms(), tp;
-  int bound = db->dir[0] != '\0';
-  uint64_t live_before = db->live_count, new_gen = 0;
-  FdbStatus s;
-  char msg[256];
+  FdbStatus s = FDB_OK;
 
   memset(&t, 0, sizeof t);
-  if (db->blocked) return FDB_ERR_DIRTY_STATE;
-
   /* 1. pause queries: nothing to do in a single-threaded v1 */
 
-  /* 2. revocation intent, before anything changes */
-  if (bound) {
-    PendingIntent p;
-    uint64_t disk;
-    tp = now_ms();
-    if (persist_file_exists(db->dir, "pending.bin")) return FDB_ERR_DIRTY_STATE; /* someone else's interrupted delete */
-    persist_remove_leftover_tmp(db->dir);
-    disk = persist_disk_generation(db->dir);
-    new_gen = (disk > db->generation ? disk : db->generation);
-    if (new_gen == UINT64_MAX) return FDB_ERR_BAD_FORMAT;
-    new_gen++;
-    p.target_id = db->nodes[node].id;
-    p.target_slot = node;
-    p.mode = (uint32_t)mode;
-    p.base_generation = db->generation;
-    p.new_generation = new_gen;
-    s = pending_write(db->dir, &p);
-    t.write_ms += now_ms() - tp;
-    if (s != FDB_OK) {
-      /* if the intent reached the folder (only the folder sync failed), the
-       * folder is blocked on disk: block the handle too */
-      if (persist_file_exists(db->dir, "pending.bin")) return blocked_fail(db, &t, t0, s);
-      return s; /* nothing changed anywhere */
-    }
-  }
+  /* 3a. hide it first (both modes) */
+  if (db->nodes[node].state == FDB_NODE_LIVE && (s = fdbi_set_state(db, node, FDB_NODE_REVOKED)) != FDB_OK)
+    return finish(db, &t, t0, s);
 
-  /* 3. mutate the graph */
+  /* 3b. change the graph */
   tp = now_ms();
   if (mode == FDB_DEL_REPAIR) {
     s = fdb_repair_delete(db, node);
     if (s != FDB_OK) {
       /* one canonical rebuild attempt, with the node isolated first */
       t.used_rebuild_fallback = 1;
-      s = FDB_OK;
-      if (db->nodes[node].state == FDB_NODE_LIVE) s = fdbi_set_state(db, node, FDB_NODE_REVOKED);
-      if (s == FDB_OK) s = fdbi_clear_edges(db, node);
+      s = fdbi_clear_edges(db, node);
       if (s == FDB_OK) s = fdb_rebuild_live(db);
     }
   } else {
-    s = FDB_OK;
-    if (db->nodes[node].state == FDB_NODE_LIVE) s = fdbi_set_state(db, node, FDB_NODE_REVOKED);
-    if (s == FDB_OK) s = fdb_rebuild_live(db);
+    s = fdb_rebuild_live(db);
   }
   t.mutate_ms = now_ms() - tp;
-  if (s != FDB_OK) return blocked_fail(db, &t, t0, s);
+  if (s != FDB_OK) return finish(db, &t, t0, s); /* never FDB_OK on this path */
 
-  /* 4. scrub the owned bytes in RAM (the node has no edges now) */
+  /* 4. wipe the owned bytes in RAM (the node has no edges now) */
   tp = now_ms();
   s = fdb_scrub_slot(db, node);
   t.scrub_ms = now_ms() - tp;
-  if (s != FDB_OK) return blocked_fail(db, &t, t0, s);
+  if (s != FDB_OK) return finish(db, &t, t0, s);
 
-  /* 5. validate before anything is written */
+  /* 6. validate */
   tp = now_ms();
   s = fdb_check_invariants(db, NULL, 0);
   t.validate_ms = now_ms() - tp;
-  if (s != FDB_OK) return blocked_fail(db, &t, t0, s);
-
-  if (bound) {
-    PersistDigests dg;
-    FdbEvent ev;
-    /* 6. write the new generation */
-    tp = now_ms();
-    s = persist_write_all(db, db->dir, new_gen, &dg);
-    t.write_ms += now_ms() - tp;
-    if (s != FDB_OK) return blocked_fail(db, &t, t0, s);
-    db->generation = new_gen;
-    /* 7. scan what was written */
-    tp = now_ms();
-    s = persist_verify(db, db->dir, new_gen, msg, sizeof msg);
-    t.scan_ms = now_ms() - tp;
-    if (s != FDB_OK) return blocked_fail(db, &t, t0, s);
-    /* 8. evidence, then the intent is done */
-    tp = now_ms();
-    memset(&ev, 0, sizeof ev);
-    ev.generation = new_gen;
-    ev.mode = (uint32_t)mode;
-    ev.outcome = (uint32_t)t.used_rebuild_fallback;
-    ev.live_before = live_before;
-    ev.live_after = db->live_count;
-    ev.zeroed_after = db->zeroed_count;
-    ev.scrubbed_bytes = vs_slot_bytes(&db->vs);
-    ev.dg = dg;
-    s = events_append(db->dir, &ev);
-    if (s == FDB_OK) s = pending_clear(db->dir);
-    t.write_ms += now_ms() - tp;
-    if (s != FDB_OK) return blocked_fail(db, &t, t0, s);
-  }
-
   /* 9. resume */
-  t.total_ms = now_ms() - t0;
-  db->last_delete = t;
-  return FDB_OK;
+  return finish(db, &t, t0, s);
 }
 
 /* Wipe every engine-owned in-memory byte of a slot and mark it ZEROED.

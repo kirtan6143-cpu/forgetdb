@@ -1,47 +1,34 @@
-# Part 2 planted-bug check, 2026-11-30T18:56Z, cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+# Part 2 planted-bug check, re-run after aligning with the Part 2 Team Guide, 2026-11-30T19:32Z, cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
 # Each bug planted alone in a fresh copy of the repository; the listed tests built (release) and run.
-# First round: 19 caught, 2 mutations did not compile (rewritten), 3 missed. Two of the misses were
-# real test gaps (#23, #24): checks were added to test_repair and test_counterfactual, then re-run.
-# Final: 23 of 24 caught.
+# Result: 24 of 25 caught.
 # #13 is not detectable by behaviour: with the nodes.bin length check removed, the reader's bounds
-# check (fmt_r_bytes / fmt_reader_finish) still refuses every truncated or padded file, so the
-# length check is defence in depth, as in Part 1's three such cases (HANDOFF section 1).
+# check (fmt_r_bytes / fmt_reader_finish) still refuses every truncated or padded file: the length
+# check is defence in depth, like Part 1's three such cases (HANDOFF section 1).
+# History: the first run (before alignment) found two real test gaps (#23, #24), closed with new
+# checks in test_repair and test_counterfactual.
 
  1 scrub is a no-op                                 CAUGHT   test_coordinator,test_audit_faults
  2 coordinator skips its post-write scan            CAUGHT   test_coordinator
  3 no rebuild fallback after a failed repair        CAUGHT   test_coordinator
  4 intent never written                             CAUGHT   test_coordinator,test_audit_faults
  5 no event logged                                  CAUGHT   test_coordinator,test_audit_faults
- 6 failed delete does not block the handle          CAUGHT   test_coordinator
+ 6 folder delete writes an intent for an erased record CAUGHT   test_coordinator
  7 open accepts bytes in a ZEROED slot              CAUGHT   test_persist,test_audit_faults
  8 open accepts mixed generations                   CAUGHT   test_persist
  9 recovery does not force the target to zero       CAUGHT   test_audit_faults
 10 recovery leaves pending.bin                      CAUGHT   test_audit_faults,test_coordinator
-11 fdb_save overwrites a blocked folder             CAUGHT   test_persist
+11 fdb_save overwrites a blocked folder             CAUGHT   test_persist,test_coordinator
 12 checksums not checked on read                    CAUGHT   test_persist
+13 nodes.bin length not checked                     MISSED   
 14 pattern scan has no chunk overlap                CAUGHT   test_audit_faults
 15 scanner ignores soft-deleted slots               CAUGHT   test_audit_faults,test_coordinator
 16 any match in vectors.bin counted as authorised   CAUGHT   test_audit_faults
-tools/audit_scan.c:148:12: error: ‘is_tmp_of_db’ defined but not used [-Werror=unused-function]
-  148 | static int is_tmp_of_db(const char *name) {
-      |            ^~~~~~~~~~~~
-cc1: all warnings being treated as errors
-make: *** [Makefile:68: build/rel/obj/tests/test_audit_faults.o] Error 1
-
-      |                                                                  ~~~~~~~~~^~
-cc1: all warnings being treated as errors
-make: *** [Makefile:68: build/rel/obj/tests/test_audit_faults.o] Error 1
-
+17 scanner does not recognise leftover .tmp files   CAUGHT   test_audit_faults
+18 scanner does not compare the log with the files  CAUGHT   test_audit_faults
 19 scanner ignores edges to erased records          CAUGHT   test_audit_faults
 20 rebuild keeps old edges                          CAUGHT   test_rebuild,test_counterfactual
 21 repair skips the reachability fix-up             CAUGHT   test_repair
 22 repair does not revoke the target                CAUGHT   test_repair
-17 scanner does not recognise leftover .tmp files   CAUGHT   test_audit_faults
-      |                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-cc1: all warnings being treated as errors
-make: *** [Makefile:68: build/rel/obj/tests/test_audit_faults.o] Error 1
-
 23 repair adds no replacement edges                 CAUGHT   test_repair
+25 coordinator does not hide the record first       CAUGHT   test_coordinator,test_counterfactual
 24 comparison never counts disagreement             CAUGHT   test_counterfactual
-13 nodes.bin length not checked                     MISSED   
-18 scanner does not compare the log with the files  CAUGHT   test_audit_faults

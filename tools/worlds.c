@@ -5,6 +5,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "delete.h"
 #include "distance.h"
 #include "fdb_internal.h"
 #include "repair.h"
@@ -140,7 +141,7 @@ FdbStatus worlds_run(const WorldsConfig *c, WorldsResult *r) {
   } else {
     for (i = 0; i < c->n_del; i++) {
       if ((s = fdb_delete(h, c->del[i], c->mode)) != FDB_OK) goto done;
-      if (c->mode == FDB_DEL_REPAIR && h->last_delete.used_rebuild_fallback) r->fallback_rebuilds++;
+      if (c->mode == FDB_DEL_REPAIR && fdb_last_delete(h).used_rebuild_fallback) r->fallback_rebuilds++;
     }
   }
   r->mutate_ms = worlds_now_ms() - t0;

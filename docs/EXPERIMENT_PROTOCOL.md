@@ -74,7 +74,7 @@ graph has no randomness, so any difference comes from history.
 | `mutate_ms` | wall time of all deletions of the trial, in memory (no files) |
 | `query_us_median`, `query_us_p95` | per-query time on H, evaluation set, warm-up pass first |
 | `dist_per_query` | engine distance calls per evaluation query on H |
-| audited columns | for a sample of deletions on a saved copy: `audited_delete_ms` (whole coordinator) split into `mutate`, `scrub`, `write`, `scan` from the coordinator's own trace |
+| audited columns | for a sample of deletions on a saved copy: `audited_total_ms` (a whole `fdb_delete_in_folder` call) split into `mutate`, `scrub`, `validate`, `write`, `scan` from its trace |
 
 Timings come from the release build (`-O2`, no sanitizers) only, with the
 compiler line and flags in the CSV.
@@ -100,8 +100,8 @@ Two cost-control rules, both recorded in the CSV:
   graph depends only on the live set, so the end state is the same; every
   REBUILD row checks it (`graph_equal = 1` is a hard gate).
 - **Audited deletes are sampled.** For REPAIR and REBUILD, a saved copy is
-  built and the first 3 deletions run through the full coordinator
-  (intent, write, scan, log); the `audited_*` columns are their means. Then
+  built and the first 3 deletions run through `fdb_delete_in_folder`
+  (intent, coordinator, write, scan, log); the `audited_*` columns are their means. Then
   the independent scanner runs once (`audit_scan_ms`, `audit_result`).
 
 Report median and range across seeds. Queries inside one graph are not

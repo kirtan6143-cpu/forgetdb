@@ -1,5 +1,5 @@
 /* recovery.h - reopen after an interrupted release delete (Friend A, A8).
- * Procedure: docs/FORMAT.md section 4. CLI: `fdb recover DIR`. */
+ * Procedure: docs/FORMAT.md section 6. CLI: `fdb recover DIR`. */
 #ifndef FDB_RECOVERY_H
 #define FDB_RECOVERY_H
 

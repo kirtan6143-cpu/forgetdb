@@ -1,6 +1,6 @@
 /* persist.h - save and reopen a database folder (Friend A, task A3).
  * fdb_save and fdb_open are declared in include/fdb.h; these are the
- * internal helpers they share with the delete coordinator (delete.c) and
+ * internal helpers they share with fdb_delete_in_folder (durable.c) and
  * recovery (recovery.c). Layout: docs/FORMAT.md. */
 #ifndef FDB_PERSIST_H
 #define FDB_PERSIST_H
@@ -43,8 +43,14 @@ void persist_remove_leftover_tmp(const char *dir);
 /* 1 if dir holds a file with this allowlisted name (no other checks). */
 int persist_file_exists(const char *dir, const char *name);
 
+/* Record count and dimension from a fully checked meta.bin. */
+FdbStatus persist_read_shape(const char *dir, uint32_t *n, uint32_t *dim);
+
 /* Generation in meta.bin's header, or 0 if it cannot be read. */
 uint64_t persist_disk_generation(const char *dir);
+
+/* (The engine handle does not remember its folder: every function here
+ * takes the folder explicitly. Part 2 Team Guide, stop A5.) */
 
 /* Write vectors.bin, nodes.bin, edges.bin and meta.bin with this
  * generation: all four .tmp files first, then the four renames (meta.bin
@@ -57,10 +63,12 @@ FdbStatus persist_write_all(const Fdb *db, const char *dir, uint64_t generation,
  *   PERSIST_RECOVER recovery: ignore pending.bin, skip edges.bin, accept
  *                   different generations, and restore node `zero_slot`
  *                   as ZEROED whatever vectors.bin holds there.
+ * gen_out (may be NULL) gets meta.bin's generation (in recovery: the
+ * newest generation among the files read).
  * msg (cap bytes, may be NULL) gets a one-line reason on failure. */
 #define PERSIST_RECOVER 1u
 FdbStatus persist_load(const char *dir, unsigned flags, uint32_t zero_slot, Fdb **out,
-                       char *msg, size_t cap);
+                       uint64_t *gen_out, char *msg, size_t cap);
 
 /* The coordinator's own scan of what it just wrote (step 7). Re-reads
  * every main file from disk with full checksum and length checks and

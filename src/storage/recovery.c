@@ -4,7 +4,7 @@
  * While pending.bin exists, fdb_open refuses with FDB_ERR_DIRTY_STATE and
  * fdb_save refuses to overwrite the folder. fdb_recover either completes
  * the deletion or refuses with a precise message; it never reports
- * success for a state it did not write and re-check (docs/FORMAT.md 4).
+ * success for a state it did not write and re-check (docs/FORMAT.md section 6).
  *
  * Why this is safe whatever moment the crash happened at:
  *   - the intent names the record (ID and slot) and was written BEFORE
@@ -64,7 +64,7 @@ FdbStatus fdb_recover(const char *dir, char *msg, size_t cap) {
   }
 
   /* records and vectors, with the target forced to ZEROED; edges are not loaded */
-  s = persist_load(dir, PERSIST_RECOVER, p.target_slot, &db, why, sizeof why);
+  s = persist_load(dir, PERSIST_RECOVER, p.target_slot, &db, &gen, why, sizeof why);
   if (s != FDB_OK) {
     say(msg, cap, "refused: %s (%s); pending.bin kept, the folder stays blocked", why[0] ? why : "cannot load", fdb_status_name(s));
     return s;
@@ -84,7 +84,7 @@ FdbStatus fdb_recover(const char *dir, char *msg, size_t cap) {
   }
 
   /* a generation newer than anything that may be on disk */
-  gen = db->generation > p.new_generation ? db->generation : p.new_generation;
+  if (p.new_generation > gen) gen = p.new_generation;
   if (gen == UINT64_MAX) {
     fdb_close(db);
     return FDB_ERR_BAD_FORMAT;

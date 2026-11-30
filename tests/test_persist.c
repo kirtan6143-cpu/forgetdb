@@ -13,9 +13,9 @@
 #include "gen_clusters.h"
 #include "graph.h"
 
-#define N 300
+#define N 500   /* the guide's stop A2 recipe: 500 records, 50 queries */
 #define DIM 8
-#define NQ 40
+#define NQ 50
 
 static char g_tmp[256];
 
@@ -309,7 +309,7 @@ static void test_damage(const float *data) {
     REFUSED(a, "vectors.bin", d_set32, &s); }
   /* nodes.bin */
   { Set32 s = {24, N + 1}; REFUSED(a, "nodes.bin", d_set32, &s); }
-  { Set8 s = {(long)(32 + 24 * 5 + 20), 7}; REFUSED(a, "nodes.bin", d_set8, &s); }     /* bad state */
+  { Set8 s = {(long)(32 + 24 * 5 + 20), 9}; REFUSED(a, "nodes.bin", d_set8, &s); }     /* a node state of 9 */
   { Set32 s = {(long)(32 + 24 * 5 + 16), 6}; REFUSED(a, "nodes.bin", d_set32, &s); }   /* slot != index */
   { Set64 s = {(long)(32 + 24 * 5 + 8), 1}; REFUSED(a, "nodes.bin", d_set64, &s); }    /* seq goes back */
   { Set64 s = {(long)(32 + 24 * 5), 1001}; REFUSED(a, "nodes.bin", d_set64, &s); }     /* duplicate ID */
@@ -335,7 +335,7 @@ static void test_damage(const float *data) {
     first = get32(b + off + 4);
     free(b);
     { Set32 s = {(long)(off + 4), zero_node}; REFUSED(a, "edges.bin", d_set32, &s); }
-    { Set32 s = {(long)(off + 4), N + 5}; REFUSED(a, "edges.bin", d_set32, &s); }
+    { Set32 s = {(long)(off + 4), 99999}; REFUSED(a, "edges.bin", d_set32, &s); }      /* an edge to node 99999 */
     { Set32 s = {(long)(off + 4), 1}; REFUSED(a, "edges.bin", d_set32, &s); }           /* self-loop */
     { Set32 s = {(long)(off + 8), first}; REFUSED(a, "edges.bin", d_set32, &s); }       /* duplicate edge */
     { Set32 s = {(long)off, 2000}; REFUSED(a, "edges.bin", d_set32, &s); }              /* out_len > M */

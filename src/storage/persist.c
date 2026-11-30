@@ -1,6 +1,6 @@
 /*
  * persist.c - fdb_save / fdb_open and the file helpers shared with the
- * delete coordinator and recovery (Friend A, task A3).
+ * release delete in a folder (durable.c) and recovery (Friend A, task A3).
  *
  * Rules kept here (docs/ARCHITECTURE.md sections 5 and 9):
  *   - every file access goes through src/safety/fdb_path.h (via format.c);
@@ -243,10 +243,19 @@ static FdbStatus read_meta(const char *dir, MetaRec *m, char *msg, size_t cap) {
   return FDB_OK;
 }
 
+FdbStatus persist_read_shape(const char *dir, uint32_t *n, uint32_t *dim) {
+  MetaRec m;
+  FdbStatus s = read_meta(dir, &m, NULL, 0);
+  if (s != FDB_OK) return s;
+  *n = m.n;
+  *dim = m.dim;
+  return FDB_OK;
+}
+
 static FdbStatus load_fail(FdbStatus s) { return s == FDB_ERR_OOM ? FDB_ERR_OOM : FDB_ERR_BAD_FORMAT; }
 
-FdbStatus persist_load(const char *dir, unsigned flags, uint32_t zero_slot, Fdb **out, char *msg,
-                       size_t cap) {
+FdbStatus persist_load(const char *dir, unsigned flags, uint32_t zero_slot, Fdb **out, uint64_t *gen_out,
+                       char *msg, size_t cap) {
   int recover = (flags & PERSIST_RECOVER) != 0;
   MetaRec m;
   FmtReader r;
@@ -264,6 +273,7 @@ FdbStatus persist_load(const char *dir, unsigned flags, uint32_t zero_slot, Fdb 
   memset(&r, 0, sizeof r);
   if (msg != NULL && cap > 0) msg[0] = '\0';
   *out = NULL;
+  if (gen_out != NULL) *gen_out = 0;
   if (!recover && persist_file_exists(dir, "pending.bin")) {
     say(msg, cap, "pending.bin present: a release delete was interrupted; run `fdb recover`");
     return FDB_ERR_DIRTY_STATE;
@@ -424,12 +434,11 @@ FdbStatus persist_load(const char *dir, unsigned flags, uint32_t zero_slot, Fdb 
     s = FDB_ERR_BAD_FORMAT;
     goto fail;
   }
-  db->generation = m.gen;
-  if (recover) {
-    if (g_vec > db->generation) db->generation = g_vec;
-    if (g_node > db->generation) db->generation = g_node;
+  if (gen_out != NULL) { /* the newest generation seen (recovery writes a newer one) */
+    *gen_out = m.gen;
+    if (recover && g_vec > *gen_out) *gen_out = g_vec;
+    if (recover && g_node > *gen_out) *gen_out = g_node;
   }
-  if ((s = fdb_path_resolve_dir(dir, db->dir, sizeof db->dir)) != FDB_OK) goto fail;
 
   free(ids);
   free(seqs);
@@ -690,32 +699,25 @@ FdbStatus events_append(const char *dir, FdbEvent *ev) {
 /* =============================== public API =============================== */
 
 FdbStatus fdb_save(Fdb *db, const char *dir) {
-  char res[FDB_DIR_CAP];
-  uint64_t gen, disk;
+  uint64_t gen;
   FdbStatus s;
   if (db == NULL || dir == NULL) return FDB_ERR_BAD_ARG;
-  if (db->blocked) return FDB_ERR_DIRTY_STATE;
   if ((s = persist_prepare_dir(dir)) != FDB_OK) return s;
-  if ((s = fdb_path_resolve_dir(dir, res, sizeof res)) != FDB_OK) return s;
   /* never overwrite a folder that is waiting for recovery */
   if (persist_file_exists(dir, "pending.bin")) return FDB_ERR_DIRTY_STATE;
   persist_remove_leftover_tmp(dir);
   /* never persist a structure that is already broken */
   if ((s = fdb_check_invariants(db, NULL, 0)) != FDB_OK) return s;
-  disk = persist_disk_generation(dir);
-  gen = disk;
-  if (strcmp(res, db->dir) == 0 && db->generation > gen) gen = db->generation;
+  /* the handle does not remember a folder: the next generation is one more
+   * than what the folder holds (1 for a new folder) */
+  gen = persist_disk_generation(dir);
   if (gen == UINT64_MAX) return FDB_ERR_BAD_FORMAT;
-  gen++;
-  if ((s = persist_write_all(db, dir, gen, NULL)) != FDB_OK) return s;
-  memcpy(db->dir, res, sizeof res);
-  db->generation = gen;
-  return FDB_OK;
+  return persist_write_all(db, dir, gen + 1, NULL);
 }
 
 FdbStatus fdb_open(const char *dir, Fdb **out) {
   if (out != NULL) *out = NULL;
   if (dir == NULL || out == NULL) return FDB_ERR_BAD_ARG;
   if (!fdb_path_has_marker(dir, FDB_DIR_DATABASE)) return FDB_ERR_PATH_REJECTED;
-  return persist_load(dir, 0, 0, out, NULL, 0);
+  return persist_load(dir, 0, 0, out, NULL, NULL, 0);
 }

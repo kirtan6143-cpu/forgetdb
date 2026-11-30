@@ -1,7 +1,7 @@
 fdb-bench run metadata
 rows: 54
 problems (hard-gate violations or errors): 0
-wall time: 1485.7 s
+wall time: 1475.7 s
 data: results/tmp/clu128.fvecs (fnv 44343febc9ab62a0, 10000 records used, dim 128)
 queries: results/tmp/clu128_eval.fvecs (fnv 879a52e2ec37b97b, 200)
 options: M 16, efC 100, efS 64, k 10, rebuild sample 5, audited sample 3

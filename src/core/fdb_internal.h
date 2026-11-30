@@ -23,23 +23,6 @@
 
 #define FDB_NO_NODE UINT32_MAX
 
-/* Part 2a (Friend A): size of the bound database folder path (same value
- * as FDB_PATH_CAP in fdb_path.h, repeated so this header needs no stdio). */
-#define FDB_DIR_CAP 4096
-
-/* Part 2a (Friend A): wall-clock phases of the last release-mode delete,
- * filled by the coordinator in delete.c (timespec_get, C11). Milliseconds.
- * write_ms and scan_ms stay 0 for an in-memory database (no folder). */
-typedef struct {
-  double mutate_ms;     /* repair or rebuild (plus the fallback rebuild, if any) */
-  double scrub_ms;      /* wiping the slot in RAM (fdb_scrub_slot) */
-  double validate_ms;   /* fdb_check_invariants */
-  double write_ms;      /* pending.bin, the new generation, events.bin */
-  double scan_ms;       /* re-reading the written files (persist_verify) */
-  double total_ms;      /* the whole fdb_delete call */
-  int used_rebuild_fallback; /* 1 if repair failed and a rebuild was used */
-} FdbDeleteTrace;
-
 /* Growable array of node indices (adjacency and incoming lists). */
 typedef struct {
   uint32_t *items;
@@ -72,12 +55,6 @@ struct Fdb {
   uint32_t visit_gen;
   FdbHeap frontier;           /* search scratch: min-heap */
   FdbHeap best;               /* search scratch: bounded max-heap */
-  /* ---- Part 2a (Friend A). fdb_create zeroes these (calloc). ---- */
-  char dir[FDB_DIR_CAP];      /* "" = in memory only; else the database folder this
-                                 handle was opened from or last saved to (resolved) */
-  uint64_t generation;        /* generation of the files in dir (0 = never saved) */
-  int blocked;                /* 1 after a failed release delete: save and delete refuse */
-  FdbDeleteTrace last_delete; /* phases of the last release delete */
 };
 
 /* ---------- hooks owned by Friends A and B (stubs in Part 1) ---------- */

@@ -42,8 +42,8 @@ are the A7 stretch goal.
 | `vectors.bin` | `FDB-VECS` | `fdb_save` | **yes: the only file that does** |
 | `nodes.bin` | `FDB-NODE` | `fdb_save` | no (IDs, sequence numbers, states) |
 | `edges.bin` | `FDB-EDGE` | `fdb_save` | no (node indices only) |
-| `pending.bin` | `FDB-PEND` | delete coordinator | no (revocation intent) |
-| `events.bin` | `FDB-EVNT` | delete coordinator, recovery | no (counts and checksums) |
+| `pending.bin` | `FDB-PEND` | `fdb_delete_in_folder` (release delete) | no (revocation intent) |
+| `events.bin` | `FDB-EVNT` | `fdb_delete_in_folder`, recovery | no (counts and checksums) |
 | `payloads.bin` | - | **not used in v1** | - |
 
 `payloads.bin` is on the allowlist for a later version with text labels.
@@ -144,10 +144,10 @@ duplicate, no edge touching a ZEROED node (`graph_add_edge` refuses those).
 | 48 | 8 | reserved, `0` |
 | 56 | 8 | trailer |
 
-Written (atomically) by the coordinator **before** anything is changed and
+Written (atomically) by `fdb_delete_in_folder` **before** anything is changed and
 removed only after the new state has been written, checked and logged. While
 it exists `fdb_open` refuses with `FDB_ERR_DIRTY_STATE` and `fdb_save`
-refuses to overwrite the folder. Recovery: section 4.
+refuses to overwrite the folder. Recovery: section 6.
 
 It holds the target's opaque ID and slot number, never coordinates.
 
@@ -193,7 +193,50 @@ order `vectors.bin`, `nodes.bin`, `edges.bin`, then `meta.bin` last.
 renames therefore leaves a mixed folder that is **refused**
 (`FDB_ERR_BAD_FORMAT`, message names the files), never silently loaded.
 
-## 4. Recovery after an interrupted release delete (`fdb recover DIR`)
+## 4. Who writes the files during a release delete (team guide, stop A5)
+
+The engine handle does **not** remember a folder (`struct Fdb` is
+unchanged from Part 1). So, as the Part 2 Team Guide asks, the folder steps
+of a release delete happen around the in-memory coordinator, in the order
+of ARCHITECTURE 4.4:
+
+| Step | Done by |
+|---|---|
+| check the record exists and is not erased (nothing written otherwise) | `fdb_delete_in_folder` |
+| 2. write `pending.bin` (atomic replace + folder sync) | `fdb_delete_in_folder` |
+| 3. hide (LIVE -> REVOKED), repair or rebuild; 4. wipe the slot; 6. validate | `fdb_delete` -> `delete_release` (src/core/delete.c), in memory |
+| 5. write a new generation of the four main files | `fdb_delete_in_folder` |
+| 7. re-read and check what was written (`persist_verify`) | `fdb_delete_in_folder` |
+| 8. append to `events.bin`, then remove `pending.bin` | `fdb_delete_in_folder` |
+
+`fdb_delete_in_folder(db, dir, id, mode, &trace)` lives in
+`src/storage/durable.c`; the `fdb delete DIR --id N --mode repair|rebuild`
+command opens the folder and calls it, so the CLI, `fdb-bench` and the tests
+run the same sequence. The independent check is a separate run of
+`fdb-audit scan DIR`. A soft delete is `fdb_delete` + `fdb_save`.
+
+Generations always come from the folder: the next one is meta.bin's
+generation + 1 (1 for a new folder).
+
+## 5. Why this layout differs from the guide's suggested one
+
+The team guide's section 6 table (`FDBMETA1` magics, `8 + nodes x dim x 4`
+bytes for vectors.bin, a DIRTY bit in meta.bin) is marked as a suggestion
+("Can we change the file format? Yes ... write your final choice in
+FORMAT.md"). This file is that final choice. The differences, and why:
+
+- a common 24-byte header in every file (magic, version, flags, generation)
+  plus an 8-byte checksum trailer, so a mix of files from two saves, or a
+  flipped byte, is refused instead of loaded;
+- record counts are repeated inside nodes.bin, vectors.bin and edges.bin
+  and must agree with meta.bin, so the exact length of every file is still
+  known in advance (any other length = `FDB_ERR_BAD_FORMAT`, as the guide
+  requires);
+- no DIRTY bit: the existence of `pending.bin` is the only "dirty" signal
+  (one source of truth, and it names the record being deleted);
+- `events.bin`, the deletion log.
+
+## 6. Recovery after an interrupted release delete (`fdb recover DIR`)
 
 If `pending.bin` exists, `fdb_open` returns `FDB_ERR_DIRTY_STATE`.
 `fdb_recover` (src/storage/recovery.c) then:
@@ -213,7 +256,7 @@ If any step fails, `pending.bin` stays and the message says which file and
 check failed. Recovery never reports success for a state it did not write
 and re-check.
 
-## 5. Worked size example
+## 7. Worked size example
 
 `dim = 2`, three records, the second soft-deleted, one edge each way
 between records 0 and 2:

@@ -197,10 +197,10 @@ static void test_random(const float *data, const float *qs) {
 
 static void test_clustered(const float *data, const float *qs) {
   Fdb *db = build(data, 800);
-  Hit near[240];
+  Hit near[80];
   size_t n, i;
   int bad = 0;
-  REQUIRE(fdb_search_exact(db, data, 240, near, &n) == FDB_OK && n == 240); /* 30% nearest record 0 */
+  REQUIRE(fdb_search_exact(db, data, 80, near, &n) == FDB_OK && n == 80); /* 10% clustered: record 0 and its nearest (guide, stop B3) */
   for (i = 0; i < n; i++) {
     uint32_t node;
     REQUIRE(fdbi_find(db, near[i].id, &node) == FDB_OK);
@@ -208,7 +208,7 @@ static void test_clustered(const float *data, const float *qs) {
   }
   CHECK(bad == 0);
   searches_clean(db, qs, 100);
-  printf("REPAIR_RECALL pattern=clustered deleted=240/800 repair=%.4f rebuild=%.4f\n", recall(db, qs, 200),
+  printf("REPAIR_RECALL pattern=clustered deleted=80/800 repair=%.4f rebuild=%.4f\n", recall(db, qs, 200),
          rebuild_recall(db, data, qs, 200));
   fdb_close(db);
 }

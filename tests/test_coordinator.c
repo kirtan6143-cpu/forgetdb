@@ -1,19 +1,24 @@
-/* test_coordinator.c - the release-mode delete coordinator and
- * fdb_scrub_slot (Friend A, task A6 / stop A5).
+/* test_coordinator.c - the release-delete coordinator, fdb_scrub_slot and
+ * the folder steps around them (Friend A, stop A5).
  *
- * fdb_delete(.., FDB_DEL_REPAIR) and (.., FDB_DEL_REBUILD) turn a LIVE and
- * a REVOKED record into ZEROED, with scored_zeroed == 0, invariants OK,
- * and, for a saved database, a new generation on disk that fdb-audit's
- * scanner passes (with a pattern scan for the deleted vector). Any
- * failure returns an error, never FDB_OK, and leaves either the old
- * generation or a pending intent that blocks reopening. */
+ * Done-when of the Part 2 Team Guide, stop A5: deletes in REBUILD and
+ * REPAIR mode of a LIVE record, a soft-deleted record and the entry end
+ * ZEROED, vs_slot_is_zero, invariants OK, scored_zeroed == 0 after
+ * fdb_stats_reset and 50 searches; after saving, fdb-audit passes.
+ * The engine handle does not remember a folder: fdb_delete is in memory,
+ * fdb_delete_in_folder (what `fdb delete` calls) adds pending.bin, the new
+ * generation, the scan and the log. Any failure returns an error, never
+ * FDB_OK, and leaves either the old generation (record intact) or a
+ * pending intent that blocks reopening until fdb_recover. */
 #include "test_util.h"
 
-#include "audit_scan.c" /* the independent scanner, compiled in (no exec in tests) */
+#define FDB_AUDIT_NO_MAIN /* the independent scanner, compiled in (no exec in tests) */
+#include "fdb_audit.c"
 #include "fdb_alloc.h"
 #include "fdb_internal.h"
 #include "fdb_path.h"
 #include "gen_clusters.h"
+#include "durable.h"
 #include "persist.h"
 #include "recovery.h"
 
@@ -65,7 +70,7 @@ static void erased_ok(Fdb *db, FdbId id) {
   CHECK(db->nodes[node].out.len == 0 && db->nodes[node].in.len == 0);
   CHECK_STATUS(fdb_check_invariants(db, NULL, 0), FDB_OK);
   fdb_stats_reset(db);
-  for (i = 0; i < 60; i++) {
+  for (i = 0; i < 50; i++) { /* 50 searches (guide, stop A5) */
     Hit h[K];
     size_t n;
     REQUIRE(fdb_search(db, g_qs + i * DIM, K, h, &n) == FDB_OK);
@@ -86,20 +91,28 @@ static void erased_ok(Fdb *db, FdbId id) {
 static void test_in_memory(void) {
   Fdb *db = build(N);
   FdbStats st;
-  /* LIVE -> ZEROED and REVOKED -> ZEROED, both modes */
-  CHECK_STATUS(fdb_delete(db, 1, FDB_DEL_REPAIR), FDB_OK); /* the entry point */
+  FdbDeleteTrace t;
+  /* REPAIR: the entry, a LIVE record, a soft-deleted record */
+  CHECK_STATUS(fdb_delete(db, 1, FDB_DEL_REPAIR), FDB_OK);
   erased_ok(db, 1);
-  CHECK_STATUS(fdb_delete(db, 50, FDB_DEL_REBUILD), FDB_OK);
+  CHECK_STATUS(fdb_delete(db, 50, FDB_DEL_REPAIR), FDB_OK);
   erased_ok(db, 50);
   CHECK_STATUS(fdb_delete(db, 60, FDB_DEL_SOFT), FDB_OK);
   CHECK_STATUS(fdb_delete(db, 60, FDB_DEL_REPAIR), FDB_OK);
   erased_ok(db, 60);
+  /* REBUILD: the (new) entry, a LIVE record, a soft-deleted record */
+  CHECK(db->entry == 1);
+  CHECK_STATUS(fdb_delete(db, 2, FDB_DEL_REBUILD), FDB_OK);
+  erased_ok(db, 2);
+  CHECK_STATUS(fdb_delete(db, 51, FDB_DEL_REBUILD), FDB_OK);
+  erased_ok(db, 51);
   CHECK_STATUS(fdb_delete(db, 70, FDB_DEL_SOFT), FDB_OK);
   CHECK_STATUS(fdb_delete(db, 70, FDB_DEL_REBUILD), FDB_OK);
   erased_ok(db, 70);
   REQUIRE(fdb_stats(db, &st) == FDB_OK);
-  CHECK(st.live_count == N - 4 && st.revoked_count == 0 && st.zeroed_count == 4);
-  CHECK(db->last_delete.total_ms >= db->last_delete.mutate_ms && db->last_delete.write_ms == 0.0);
+  CHECK(st.live_count == N - 6 && st.revoked_count == 0 && st.zeroed_count == 6);
+  t = fdb_last_delete(db);
+  CHECK(t.ok && t.total_ms >= t.mutate_ms && !t.used_rebuild_fallback);
   CHECK_STATUS(fdb_delete(db, 999999, FDB_DEL_REPAIR), FDB_ERR_NOT_FOUND);
   CHECK_STATUS(fdb_delete(db, 5, (FdbDeleteMode)7), FDB_ERR_BAD_ARG);
   /* a REBUILD delete gives the canonical graph: equal to never inserting */
@@ -112,6 +125,7 @@ static void test_in_memory(void) {
     for (u = 0; u < db->n_nodes; u++)
       if (db->nodes[u].state == FDB_NODE_LIVE) REQUIRE(fdb_insert(c, db->nodes[u].id, g_data + (db->nodes[u].id - 1) * DIM) == FDB_OK);
     CHECK(fdb_graph_hash(db) == fdb_graph_hash(c));
+    CHECK(fdb_last_delete(c).ok == 0); /* the trace belongs to one handle */
     fdb_close(c);
   }
   fdb_close(db);
@@ -130,9 +144,10 @@ static void test_in_memory(void) {
 
 static void test_on_disk(void) {
   Fdb *db = build(N), *r = NULL;
-  char dir[256];
+  char dir[256], other[256];
   AuditReport rep;
-  uint32_t nev = 0, node;
+  FdbFolderTrace t;
+  uint32_t nev = 0;
   REQUIRE(snprintf(dir, sizeof dir, "%s/db", g_tmp) < (int)sizeof dir);
   CHECK_STATUS(fdb_save(db, dir), FDB_OK);
   CHECK(audit(dir, 42, &rep) == AUDIT_PASS && rep.authorized_duplicates == 1); /* 42 is LIVE: its own slot */
@@ -140,33 +155,44 @@ static void test_on_disk(void) {
   CHECK_STATUS(fdb_delete(db, 42, FDB_DEL_SOFT), FDB_OK);
   CHECK_STATUS(fdb_save(db, dir), FDB_OK);
   CHECK(audit(dir, 42, &rep) == AUDIT_FAIL && (rep.kinds & AK_REVOKED) && (rep.kinds & AK_PATTERN));
-  /* release delete of the soft-deleted record: written, scanned, logged */
-  CHECK_STATUS(fdb_delete(db, 42, FDB_DEL_REPAIR), FDB_OK);
-  CHECK(db->generation == 3);
-  CHECK(db->last_delete.write_ms > 0.0 && db->last_delete.scan_ms > 0.0);
+  /* release delete of the soft-deleted record with its folder steps */
+  CHECK_STATUS(fdb_delete_in_folder(db, dir, 42, FDB_DEL_REPAIR, &t), FDB_OK);
+  CHECK(t.generation == 3 && persist_disk_generation(dir) == 3);
+  CHECK(t.write_ms > 0.0 && t.scan_ms > 0.0 && t.mem.ok);
   CHECK(!persist_file_exists(dir, "pending.bin"));
   CHECK_STATUS(events_count(dir, &nev), FDB_OK);
   CHECK(nev == 1);
   CHECK(audit(dir, 42, &rep) == AUDIT_PASS);
   CHECK(rep.unauthorized_matches == 0 && rep.authorized_duplicates == 0 && rep.events_state == 1);
-  /* and a LIVE record with the other mode */
-  CHECK_STATUS(fdb_delete(db, 7, FDB_DEL_REBUILD), FDB_OK);
-  CHECK(audit(dir, 7, &rep) == AUDIT_PASS && rep.unauthorized_matches == 0 && rep.n_events == 2);
+  /* the entry and a LIVE record with REBUILD */
+  CHECK_STATUS(fdb_delete_in_folder(db, dir, 1, FDB_DEL_REBUILD, &t), FDB_OK);
+  CHECK(audit(dir, 1, &rep) == AUDIT_PASS && rep.unauthorized_matches == 0 && rep.n_events == 2);
+  CHECK_STATUS(fdb_delete_in_folder(db, dir, 7, FDB_DEL_REBUILD, &t), FDB_OK);
+  CHECK(audit(dir, 7, &rep) == AUDIT_PASS && rep.unauthorized_matches == 0 && rep.n_events == 3);
+  /* errors that need no intent write nothing */
+  CHECK_STATUS(fdb_delete_in_folder(db, dir, 7, FDB_DEL_REPAIR, &t), FDB_ERR_ALREADY_DELETED);
+  CHECK_STATUS(fdb_delete_in_folder(db, dir, 999999, FDB_DEL_REPAIR, &t), FDB_ERR_NOT_FOUND);
+  CHECK_STATUS(fdb_delete_in_folder(db, dir, 8, FDB_DEL_SOFT, &t), FDB_ERR_BAD_ARG);
+  CHECK(!persist_file_exists(dir, "pending.bin") && persist_disk_generation(dir) == 5);
+  /* a handle that does not belong to the folder is refused */
+  {
+    Fdb *small = build(10);
+    CHECK_STATUS(fdb_delete_in_folder(small, dir, 3, FDB_DEL_REPAIR, &t), FDB_ERR_BAD_ARG);
+    CHECK(small->nodes[2].state == FDB_NODE_LIVE);
+    fdb_close(small);
+  }
   /* reopen: the same database */
   CHECK_STATUS(fdb_open(dir, &r), FDB_OK);
   REQUIRE(r != NULL);
-  CHECK(fdb_graph_hash(r) == fdb_graph_hash(db) && r->generation == db->generation);
+  CHECK(fdb_graph_hash(r) == fdb_graph_hash(db));
   erased_ok(r, 42);
+  erased_ok(r, 1);
   erased_ok(r, 7);
-  /* the reopened handle continues the generations and the log */
-  CHECK_STATUS(fdb_delete(r, 8, FDB_DEL_REPAIR), FDB_OK);
-  CHECK(r->generation == 5);
+  /* the generation always comes from the folder: next one is 6 */
+  CHECK_STATUS(fdb_delete_in_folder(r, dir, 8, FDB_DEL_REPAIR, &t), FDB_OK);
+  CHECK(t.generation == 6);
   CHECK_STATUS(events_count(dir, &nev), FDB_OK);
-  CHECK(nev == 3);
-  /* the old handle is now behind: its delete writes generation 6, not 5 */
-  CHECK_STATUS(fdb_delete(db, 9, FDB_DEL_REPAIR), FDB_OK);
-  CHECK(db->generation == 6);
-  REQUIRE(fdbi_find(r, 8, &node) == FDB_OK);
+  CHECK(nev == 4);
   fdb_close(r);
   fdb_close(db);
   /* a plain save after a logged delete: the log says "unlogged save", still PASS */
@@ -174,7 +200,11 @@ static void test_on_disk(void) {
   REQUIRE(r != NULL);
   CHECK_STATUS(fdb_insert(r, 5000, g_data), FDB_OK);
   CHECK_STATUS(fdb_save(r, dir), FDB_OK);
-  CHECK(audit(dir, 9, &rep) == AUDIT_PASS && rep.events_state == 2);
+  CHECK(audit(dir, 8, &rep) == AUDIT_PASS && rep.events_state == 2);
+  /* saving the same handle into a second, new folder starts at generation 1 */
+  REQUIRE(snprintf(other, sizeof other, "%s/copy", g_tmp) < (int)sizeof other);
+  CHECK_STATUS(fdb_save(r, other), FDB_OK);
+  CHECK(persist_disk_generation(other) == 1);
   fdb_close(r);
 }
 
@@ -186,46 +216,41 @@ static void test_stale_pending(void) {
   CHECK_STATUS(fdb_save(db, dir), FDB_OK);
   REQUIRE(snprintf(p, sizeof p, "%s/pending.bin", dir) < (int)sizeof p);
   tu_write_file(p, "?", 1);
-  CHECK_STATUS(fdb_delete(db, 3, FDB_DEL_REPAIR), FDB_ERR_DIRTY_STATE);
-  CHECK(db->nodes[2].state == FDB_NODE_LIVE && !db->blocked);
+  CHECK_STATUS(fdb_delete_in_folder(db, dir, 3, FDB_DEL_REPAIR, NULL), FDB_ERR_DIRTY_STATE);
+  CHECK(db->nodes[2].state == FDB_NODE_LIVE && !vs_slot_is_zero(&db->vs, 2));
+  CHECK_STATUS(fdb_save(db, dir), FDB_ERR_DIRTY_STATE);
   fdb_close(db);
 }
 
-/* Every allocation of a release delete on a saved database fails in turn.
- * The result is FDB_OK only when nothing failed (or the repair failed and
- * the rebuild fallback finished the job). Otherwise: an error, a blocked
- * handle, and on disk either the old generation with the record still
- * there, or a pending intent that `fdb recover` completes. */
+/* Every allocation of a release delete in a folder fails in turn. The
+ * result is FDB_OK only when nothing failed (or the repair failed and the
+ * rebuild fallback finished the job). Otherwise: an error, and on disk
+ * either the old generation with the record intact, or a pending intent
+ * that blocks the folder until `fdb recover` completes the delete. */
 static void test_failures(void) {
   unsigned long nth;
-  int ok = 0, failed = 0, fallback = 0, recovered = 0, untouched = 0, i;
+  int ok = 0, failed = 0, fallback = 0, recovered = 0;
   for (nth = 1; nth < 20000 && !ok; nth++) {
     Fdb *db = build(150), *r = NULL;
     char dir[256], msg[256];
     FdbStatus s;
     AuditReport rep;
+    FdbFolderTrace t;
     REQUIRE(snprintf(dir, sizeof dir, "%s/f%lu", g_tmp, nth) < (int)sizeof dir);
     REQUIRE(fdb_save(db, dir) == FDB_OK);
     fdb_alloc_fail_nth(nth);
-    s = fdb_delete(db, 20, FDB_DEL_REPAIR);
+    s = fdb_delete_in_folder(db, dir, 20, FDB_DEL_REPAIR, &t);
     fdb_alloc_fail_nth(0);
     if (s == FDB_OK) {
-      if (db->last_delete.used_rebuild_fallback) {
-        fallback = 1;
-        CHECK(audit(dir, 20, &rep) == AUDIT_PASS);
-        tu_rmtree(dir);
-        fdb_close(db);
-        continue;
-      }
-      ok = 1;
       CHECK(audit(dir, 20, &rep) == AUDIT_PASS);
+      if (t.mem.used_rebuild_fallback) fallback = 1;
+      else ok = 1;
     } else {
       failed = 1;
       CHECK(s == FDB_ERR_OOM || s == FDB_ERR_IO || s == FDB_ERR_INVARIANT);
       if (persist_file_exists(dir, "pending.bin")) {
-        CHECK(db->blocked);
         CHECK_STATUS(fdb_save(db, dir), FDB_ERR_DIRTY_STATE);
-        CHECK_STATUS(fdb_delete(db, 21, FDB_DEL_REPAIR), FDB_ERR_DIRTY_STATE);
+        CHECK_STATUS(fdb_delete_in_folder(db, dir, 21, FDB_DEL_REPAIR, NULL), FDB_ERR_DIRTY_STATE);
         CHECK_STATUS(fdb_open(dir, &r), FDB_ERR_DIRTY_STATE);
         CHECK(r == NULL);
         CHECK_STATUS(fdb_recover(dir, msg, sizeof msg), FDB_OK);
@@ -240,25 +265,21 @@ static void test_failures(void) {
           CHECK(r->nodes[node].state == FDB_NODE_LIVE);
           fdb_close(r);
         }
-        untouched = 1;
       }
     }
     tu_rmtree(dir);
     fdb_close(db);
   }
-  /* no allocation happens before the intent is written, so out-of-memory
-   * always ends in "recovered"; the untouched path is tested below with a
-   * real write failure */
-  CHECK(ok && failed && recovered);
-  (void)untouched;
+  /* (no allocation happens before the intent is written, so out-of-memory
+   * always ends "recovered"; the untouched path is tested below with a
+   * real write failure) */
+  CHECK(ok && failed && recovered && fallback);
   printf("failure injection: %lu allocation points, rebuild fallback seen: %s\n", nth - 1, fallback ? "yes" : "no");
-  CHECK(fallback);
-  (void)i;
 }
 
 /* The intent cannot be written (a folder squats on pending.bin.tmp): the
- * delete fails before anything changes; the handle is not blocked and the
- * record is still there, in memory and on disk. */
+ * delete fails before anything changes; the record is still there, in
+ * memory and on disk. */
 static void test_intent_write_fails(void) {
   Fdb *db = build(100), *r = NULL;
   char dir[256], sub[256];
@@ -266,8 +287,8 @@ static void test_intent_write_fails(void) {
   REQUIRE(snprintf(dir, sizeof dir, "%s/nointent", g_tmp) < (int)sizeof dir);
   CHECK_STATUS(fdb_save(db, dir), FDB_OK);
   tu_mkdir_in(dir, "pending.bin.tmp", sub);
-  CHECK(fdb_delete(db, 3, FDB_DEL_REPAIR) != FDB_OK);
-  CHECK(!db->blocked && db->nodes[2].state == FDB_NODE_LIVE && !vs_slot_is_zero(&db->vs, 2));
+  CHECK(fdb_delete_in_folder(db, dir, 3, FDB_DEL_REPAIR, NULL) != FDB_OK);
+  CHECK(db->nodes[2].state == FDB_NODE_LIVE && !vs_slot_is_zero(&db->vs, 2));
   CHECK(!persist_file_exists(dir, "pending.bin"));
   CHECK_STATUS(fdb_open(dir, &r), FDB_OK);
   if (r) {
@@ -281,7 +302,7 @@ static void test_intent_write_fails(void) {
 
 int main(void) {
   g_data = gen_clusters(4242, 0, N, DIM, 8, 4.0f);
-  g_qs = gen_clusters(4242, 1, 60, DIM, 8, 4.0f);
+  g_qs = gen_clusters(4242, 1, 50, DIM, 8, 4.0f);
   REQUIRE(g_data && g_qs);
   tu_mkdtemp("coord", g_tmp);
   test_in_memory();

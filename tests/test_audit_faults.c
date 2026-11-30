@@ -11,10 +11,12 @@
  * stretch goal). */
 #include "test_util.h"
 
-#include "audit_scan.c"
+#define FDB_AUDIT_NO_MAIN /* the independent scanner (tools/fdb_audit.c), compiled in */
+#include "fdb_audit.c"
 #include "fdb_internal.h"
 #include "fdb_path.h"
 #include "gen_clusters.h"
+#include "durable.h"
 #include "persist.h"
 #include "recovery.h"
 
@@ -81,7 +83,7 @@ static void make_after(char *dir) {
   Fdb *db = build();
   REQUIRE(snprintf(dir, 256, "%s/a%d", g_tmp, g_n++) < 256);
   REQUIRE(fdb_save(db, dir) == FDB_OK);
-  REQUIRE(fdb_delete(db, TARGET, FDB_DEL_REPAIR) == FDB_OK);
+  REQUIRE(fdb_delete_in_folder(db, dir, TARGET, FDB_DEL_REPAIR, NULL) == FDB_OK);
   fdb_close(db);
 }
 
@@ -234,7 +236,7 @@ static void test_log_tamper(void) {
   /* two events swapped */
   make_after(dir);
   REQUIRE(fdb_open(dir, &db) == FDB_OK);
-  REQUIRE(fdb_delete(db, 5, FDB_DEL_REPAIR) == FDB_OK);
+  REQUIRE(fdb_delete_in_folder(db, dir, 5, FDB_DEL_REPAIR, NULL) == FDB_OK);
   fdb_close(db);
   b = rd(dir, "events.bin", &n);
   REQUIRE(get32(b + 24) == 2);
@@ -377,7 +379,7 @@ static void test_live_duplicate(void) {
   REQUIRE(fdb_insert(db, 9999, g_data + (TARGET - 1) * DIM) == FDB_OK);
   REQUIRE(snprintf(dir, sizeof dir, "%s/dup", g_tmp) < (int)sizeof dir);
   REQUIRE(fdb_save(db, dir) == FDB_OK);
-  REQUIRE(fdb_delete(db, TARGET, FDB_DEL_REBUILD) == FDB_OK);
+  REQUIRE(fdb_delete_in_folder(db, dir, TARGET, FDB_DEL_REBUILD, NULL) == FDB_OK);
   CHECK(scan(dir, 0, &rep) == AUDIT_PASS);
   CHECK(rep.authorized_duplicates == 1 && rep.unauthorized_matches == 0);
   {

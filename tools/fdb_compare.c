@@ -20,6 +20,7 @@
 
 #include "fdb.h"
 #include "fdb_internal.h"
+#include "persist.h"
 #include "tool_io.h"
 #include "worlds.h"
 
@@ -152,8 +153,8 @@ static int cmd_dbs(int argc, char **argv) {
     differ += (size_t)d;
   }
   printf("H %s (generation %llu, live %llu)  vs  C %s (generation %llu, live %llu)\n", argv[2],
-         (unsigned long long)h->generation, (unsigned long long)h->live_count, argv[3],
-         (unsigned long long)c->generation, (unsigned long long)c->live_count);
+         (unsigned long long)persist_disk_generation(argv[2]), (unsigned long long)h->live_count, argv[3],
+         (unsigned long long)persist_disk_generation(argv[3]), (unsigned long long)c->live_count);
   printf("same live IDs: %s\nsame graph: %s\nqueries: %zu, k %zu, ordered results differ on %zu (%.4f)\n",
          live_same ? "yes" : "NO (comparison not meaningful)", fdb_graph_hash(h) == fdb_graph_hash(c) ? "yes" : "no", nq,
          k, differ, nq ? (double)differ / (double)nq : 0.0);
