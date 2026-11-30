@@ -10,6 +10,7 @@
 
 #include "fdb.h"
 #include "fdb_internal.h" /* trace prints the internal lists (teaching aid) */
+#include "fdb_path.h"     /* database commands: all file access through the path layer */
 
 static void usage(void) {
   printf("usage: fdb <command>\n"
@@ -17,7 +18,17 @@ static void usage(void) {
          "  selftest   build a small in-memory database and check it\n"
          "  trace      5-node walk-through: edges after each insert, a search,\n"
          "             a soft delete (use it for the paper trace, gate G10)\n"
-         "  help       show this message\n");
+         "  help       show this message\n"
+         "Database folders (Friend A):\n"
+         "  build DB --input PATH.fvecs [--M 16] [--efc 100] [--efs 64] [--first-id 1]\n"
+         "             insert every vector (IDs first-id, first-id+1, ...) and save\n"
+         "  info DB    options, counts, generation, deletion log\n"
+         "  search DB (--query-id ID | --query PATH.fvecs --index I) [--k 5]\n"
+         "  delete DB --id ID --mode soft|repair|rebuild\n"
+         "             soft: hide and save (the vector stays in vectors.bin)\n"
+         "             repair/rebuild: release delete through the coordinator\n"
+         "  check DB   reopen and run the invariant check\n"
+         "  recover DB finish or refuse an interrupted release delete\n");
 }
 
 /* small deterministic generator, so the CLI needs nothing from tests/ */
@@ -139,6 +150,227 @@ static int trace(void) {
   return 0;
 }
 
+/* ====================== database commands (Friend A) ====================== */
+
+static const char *opt_str(int argc, char **argv, const char *key) {
+  int i;
+  for (i = 3; i + 1 < argc; i++)
+    if (strcmp(argv[i], key) == 0) return argv[i + 1];
+  return NULL;
+}
+
+static int opt_u64(int argc, char **argv, const char *key, uint64_t def, uint64_t *out) {
+  const char *v = opt_str(argc, argv, key);
+  char *end;
+  if (v == NULL) { *out = def; return 1; }
+  *out = strtoull(v, &end, 10);
+  return *v != '\0' && *end == '\0';
+}
+
+static int fail_status(const char *what, FdbStatus s) {
+  fprintf(stderr, "fdb: %s: %s\n", what, fdb_status_name(s));
+  return 1;
+}
+
+/* Read a .fvecs file read-only through the path layer (the CLI is not
+ * linked with tools/, so this is its own small reader). */
+static FdbStatus read_fvecs(const char *path, float **data, size_t *n, uint32_t *dim) {
+  char dir[FDB_PATH_CAP], name[256];
+  const char *slash = strrchr(path, '/');
+  FdbStatus st;
+  FILE *f;
+  long len;
+  unsigned char b[4];
+  size_t i, j, count;
+  uint32_t d;
+  *data = NULL;
+  if (slash == NULL) { strcpy(dir, "."); if (strlen(path) >= sizeof name) return FDB_ERR_BAD_ARG; strcpy(name, path); }
+  else {
+    size_t dn = (size_t)(slash - path);
+    if (dn == 0 || dn >= sizeof dir || strlen(slash + 1) >= sizeof name) return FDB_ERR_BAD_ARG;
+    memcpy(dir, path, dn); dir[dn] = '\0';
+    strcpy(name, slash + 1);
+  }
+  f = fdb_path_open_input(dir, name, &st);
+  if (f == NULL) return st;
+  if (fseek(f, 0, SEEK_END) != 0 || (len = ftell(f)) < 4 || fseek(f, 0, SEEK_SET) != 0 || fread(b, 1, 4, f) != 4) {
+    (void)fdb_path_close(f);
+    return FDB_ERR_BAD_FORMAT;
+  }
+  d = (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
+  if (d == 0 || d > 65536u || (size_t)len % (4 + 4 * (size_t)d) != 0) { (void)fdb_path_close(f); return FDB_ERR_BAD_FORMAT; }
+  count = (size_t)len / (4 + 4 * (size_t)d);
+  *data = (float *)malloc(count * d * sizeof(float) + 1);
+  if (*data == NULL || fseek(f, 0, SEEK_SET) != 0) { free(*data); *data = NULL; (void)fdb_path_close(f); return FDB_ERR_OOM; }
+  for (i = 0; i < count; i++) {
+    if (fread(b, 1, 4, f) != 4 || ((uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24)) != d) {
+      free(*data); *data = NULL; (void)fdb_path_close(f); return FDB_ERR_BAD_FORMAT;
+    }
+    for (j = 0; j < d; j++) {
+      uint32_t u;
+      float v;
+      if (fread(b, 1, 4, f) != 4) { free(*data); *data = NULL; (void)fdb_path_close(f); return FDB_ERR_BAD_FORMAT; }
+      u = (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
+      memcpy(&v, &u, 4);
+      (*data)[i * d + j] = v;
+    }
+  }
+  (void)fdb_path_close(f);
+  *n = count;
+  *dim = d;
+  return FDB_OK;
+}
+
+static int cmd_build(int argc, char **argv) {
+  const char *in = opt_str(argc, argv, "--input");
+  uint64_t M, efc, efs, first;
+  FdbOptions o;
+  Fdb *db = NULL;
+  float *data;
+  size_t n, i;
+  uint32_t dim;
+  FdbStatus s;
+  if (argc < 3 || in == NULL || !opt_u64(argc, argv, "--M", 16, &M) || !opt_u64(argc, argv, "--efc", 100, &efc) ||
+      !opt_u64(argc, argv, "--efs", 64, &efs) || !opt_u64(argc, argv, "--first-id", 1, &first)) {
+    usage();
+    return 2;
+  }
+  if ((s = read_fvecs(in, &data, &n, &dim)) != FDB_OK) return fail_status(in, s);
+  memset(&o, 0, sizeof o);
+  o.dim = dim; o.M = (uint32_t)M; o.ef_construction = (uint32_t)efc; o.ef_search = (uint32_t)efs;
+  if ((s = fdb_create(&o, &db)) != FDB_OK) { free(data); return fail_status("create", s); }
+  for (i = 0; i < n; i++)
+    if ((s = fdb_insert(db, (FdbId)(first + i), data + i * dim)) != FDB_OK) {
+      free(data); fdb_close(db); return fail_status("insert", s);
+    }
+  free(data);
+  s = fdb_save(db, argv[2]);
+  if (s == FDB_OK) printf("fdb: built %s: %zu records, dim %u, M %u, efC %u, efS %u, generation %llu\n", argv[2], n, dim,
+                          o.M, o.ef_construction, o.ef_search, (unsigned long long)db->generation);
+  fdb_close(db);
+  return s == FDB_OK ? 0 : fail_status("save", s);
+}
+
+static int open_db(const char *dir, Fdb **db) {
+  FdbStatus s = fdb_open(dir, db);
+  if (s != FDB_OK) {
+    fprintf(stderr, "fdb: open %s: %s%s\n", dir, fdb_status_name(s),
+            s == FDB_ERR_DIRTY_STATE ? " (an interrupted delete is pending: run `fdb recover`)" : "");
+    return 0;
+  }
+  return 1;
+}
+
+static int cmd_info(int argc, char **argv) {
+  Fdb *db;
+  FdbStats st;
+  if (argc < 3) { usage(); return 2; }
+  if (!open_db(argv[2], &db)) return 1;
+  (void)fdb_stats(db, &st);
+  printf("folder:     %s\ngeneration: %llu\noptions:    dim %u, M %u, efC %u, efS %u\n"
+         "records:    %u (live %llu, revoked %llu, zeroed %llu)\n",
+         db->dir, (unsigned long long)db->generation, db->opt.dim, db->opt.M, db->opt.ef_construction,
+         db->opt.ef_search, db->n_nodes, (unsigned long long)st.live_count, (unsigned long long)st.revoked_count,
+         (unsigned long long)st.zeroed_count);
+  fdb_close(db);
+  return 0;
+}
+
+static int cmd_search(int argc, char **argv) {
+  Fdb *db;
+  uint64_t qid, idx, k;
+  const char *qpath = opt_str(argc, argv, "--query");
+  float *q = NULL, *data = NULL;
+  Hit *hits;
+  size_t n, i;
+  FdbStats st;
+  FdbStatus s;
+  if (argc < 3 || !opt_u64(argc, argv, "--k", 5, &k) || k == 0 || k > 10000) { usage(); return 2; }
+  if (!open_db(argv[2], &db)) return 1;
+  if (opt_str(argc, argv, "--query-id") != NULL) {
+    uint32_t node;
+    const float *v;
+    if (!opt_u64(argc, argv, "--query-id", 0, &qid)) { fdb_close(db); usage(); return 2; }
+    if (fdbi_find(db, qid, &node) != FDB_OK) { fdb_close(db); fprintf(stderr, "fdb: id %llu not found\n", (unsigned long long)qid); return 1; }
+    if (db->nodes[node].state != FDB_NODE_LIVE) {
+      fprintf(stderr, "fdb: id %llu is %s; use --query PATH.fvecs --index I to search with its original vector\n",
+              (unsigned long long)qid, db->nodes[node].state == FDB_NODE_REVOKED ? "soft-deleted" : "erased");
+      fdb_close(db);
+      return 1;
+    }
+    v = vs_read(&db->vs, db->nodes[node].slot, NULL);
+    q = (float *)malloc(db->opt.dim * sizeof(float));
+    if (q == NULL || v == NULL) { free(q); fdb_close(db); return 1; }
+    memcpy(q, v, db->opt.dim * sizeof(float));
+    printf("query: the vector of id %llu\n", (unsigned long long)qid);
+  } else if (qpath != NULL && opt_u64(argc, argv, "--index", 0, &idx)) {
+    uint32_t dim;
+    if ((s = read_fvecs(qpath, &data, &n, &dim)) != FDB_OK) { fdb_close(db); return fail_status(qpath, s); }
+    if (dim != db->opt.dim || idx >= n) { free(data); fdb_close(db); fprintf(stderr, "fdb: bad query index or dimension\n"); return 1; }
+    q = data + idx * dim;
+    printf("query: record index %llu of %s\n", (unsigned long long)idx, qpath);
+  } else {
+    fdb_close(db);
+    usage();
+    return 2;
+  }
+  hits = (Hit *)malloc((size_t)k * sizeof *hits);
+  if (hits == NULL) { if (data) free(data); else free(q); fdb_close(db); return 1; }
+  fdb_stats_reset(db);
+  s = fdb_search(db, q, (size_t)k, hits, &n);
+  (void)fdb_stats(db, &st);
+  if (s == FDB_OK) {
+    for (i = 0; i < n; i++) printf("  %zu. id %llu  distance %.6f\n", i + 1, (unsigned long long)hits[i].id, hits[i].distance);
+    printf("distance calls %llu, soft-deleted vectors read %llu, erased vectors read %llu, exact fallback %llu\n",
+           (unsigned long long)st.distance_calls, (unsigned long long)st.scored_revoked,
+           (unsigned long long)st.scored_zeroed, (unsigned long long)st.exact_fallback_queries);
+  }
+  free(hits);
+  if (data) free(data); else free(q);
+  fdb_close(db);
+  return s == FDB_OK ? 0 : fail_status("search", s);
+}
+
+static int cmd_delete(int argc, char **argv) {
+  Fdb *db;
+  uint64_t id;
+  const char *mode = opt_str(argc, argv, "--mode");
+  FdbDeleteMode m;
+  FdbStatus s;
+  if (argc < 3 || mode == NULL || opt_str(argc, argv, "--id") == NULL || !opt_u64(argc, argv, "--id", 0, &id)) { usage(); return 2; }
+  if (strcmp(mode, "soft") == 0) m = FDB_DEL_SOFT;
+  else if (strcmp(mode, "repair") == 0) m = FDB_DEL_REPAIR;
+  else if (strcmp(mode, "rebuild") == 0) m = FDB_DEL_REBUILD;
+  else { usage(); return 2; }
+  if (!open_db(argv[2], &db)) return 1;
+  s = fdb_delete(db, (FdbId)id, m);
+  if (s == FDB_OK && m == FDB_DEL_SOFT) s = fdb_save(db, argv[2]); /* release modes write their own files */
+  if (s == FDB_OK) {
+    const FdbDeleteTrace *t = &db->last_delete;
+    printf("fdb: deleted id %llu (%s), generation %llu\n", (unsigned long long)id, mode, (unsigned long long)db->generation);
+    if (m == FDB_DEL_SOFT)
+      printf("     soft delete: hidden from results, but its vector is still stored in vectors.bin\n");
+    else
+      printf("     mutate %.3f ms, scrub %.3f ms, validate %.3f ms, write %.3f ms, scan %.3f ms, total %.3f ms%s\n",
+             t->mutate_ms, t->scrub_ms, t->validate_ms, t->write_ms, t->scan_ms, t->total_ms,
+             t->used_rebuild_fallback ? " (repair failed: rebuild fallback used)" : "");
+  }
+  fdb_close(db);
+  return s == FDB_OK ? 0 : fail_status("delete", s);
+}
+
+static int cmd_check(int argc, char **argv) {
+  Fdb *db;
+  char rep[2048];
+  FdbStatus s;
+  if (argc < 3) { usage(); return 2; }
+  if (!open_db(argv[2], &db)) return 1;
+  s = fdb_check_invariants(db, rep, sizeof rep);
+  printf("invariants: %s\n%s", s == FDB_OK ? "OK" : "FAIL", s == FDB_OK ? "" : rep);
+  fdb_close(db);
+  return s == FDB_OK ? 0 : 1;
+}
+
 int main(int argc, char **argv) {
   if (argc < 2 || strcmp(argv[1], "help") == 0 || strcmp(argv[1], "--help") == 0) {
     usage();
@@ -150,6 +382,11 @@ int main(int argc, char **argv) {
   }
   if (strcmp(argv[1], "selftest") == 0) return selftest();
   if (strcmp(argv[1], "trace") == 0) return trace();
+  if (strcmp(argv[1], "build") == 0) return cmd_build(argc, argv);
+  if (strcmp(argv[1], "info") == 0) return cmd_info(argc, argv);
+  if (strcmp(argv[1], "search") == 0) return cmd_search(argc, argv);
+  if (strcmp(argv[1], "delete") == 0) return cmd_delete(argc, argv);
+  if (strcmp(argv[1], "check") == 0) return cmd_check(argc, argv);
   fprintf(stderr, "fdb: unknown command '%s'\n", argv[1]);
   usage();
   return 2;

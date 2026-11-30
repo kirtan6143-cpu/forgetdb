@@ -1,0 +1,65 @@
+# A4 evidence: the soft-delete ghost, real binaries, 2026-11-30T17:50Z, cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+++ build/rel/bin/fdb-gen demo2d --seed 7 --out build/demo/data
+fdb-gen: wrote build/demo/data/demo2d.fvecs (200 points: 5 clusters of 36 + 20 bridge, seed 7) and demo2d_labels.txt (line k = record id k)
+++ build/rel/bin/fdb-gen fixture --in build/demo/data/demo2d.fvecs --index 41 --out build/demo/data --name target42.bin
+fdb-gen: wrote build/demo/data/target42.bin (8 bytes: record index 41 of build/demo/data/demo2d.fvecs)
+++ build/rel/bin/fdb build build/demo/soft --input build/demo/data/demo2d.fvecs
+fdb: built build/demo/soft: 200 records, dim 2, M 16, efC 100, efS 64, generation 1
+++ build/rel/bin/fdb search build/demo/soft --query-id 42 --k 3
+query: the vector of id 42
+  1. id 42  distance 0.000000
+  2. id 55  distance 0.001319
+  3. id 198  distance 0.003677
+distance calls 116, soft-deleted vectors read 0, erased vectors read 0, exact fallback 0
+++ build/rel/bin/fdb-audit scan build/demo/soft --fixture build/demo/data/target42.bin
+fdb-audit scan build/demo/soft
+scope: Audit covers engine-owned logical files in this directory. The synthetic source
+       fixture remains outside the scope. No physical-device erasure claim.
+  file meta.bin 96 bytes
+  file nodes.bin 4840 bytes
+  file vectors.bin 1640 bytes
+  file edges.bin 13640 bytes
+  duplicate: fixture equals LIVE record slot 41 in vectors.bin (offset 360): another record, allowed
+generation: 1   records: 200 (live 200, revoked 0, zeroed 0)   dim: 2
+files_inspected: 4
+revoked_ranges_nonzero: 0
+pattern_bytes_scanned: 20216
+unauthorized_pattern_matches: 0
+authorized_duplicate_matches: 1
+graph_invariant_status: PASS
+deletion_log: 0 events, none
+findings: 0
+audit_result: PASS
+++ echo exit=0
+exit=0
+++ build/rel/bin/fdb delete build/demo/soft --id 42 --mode soft
+fdb: deleted id 42 (soft), generation 2
+     soft delete: hidden from results, but its vector is still stored in vectors.bin
+++ build/rel/bin/fdb search build/demo/soft --query build/demo/data/demo2d.fvecs --index 41 --k 3
+query: record index 41 of build/demo/data/demo2d.fvecs
+  1. id 55  distance 0.001319
+  2. id 198  distance 0.003677
+  3. id 49  distance 0.088037
+distance calls 116, soft-deleted vectors read 1, erased vectors read 0, exact fallback 0
+++ build/rel/bin/fdb-audit scan build/demo/soft --fixture build/demo/data/target42.bin
+fdb-audit scan build/demo/soft
+scope: Audit covers engine-owned logical files in this directory. The synthetic source
+       fixture remains outside the scope. No physical-device erasure claim.
+  file meta.bin 96 bytes
+  file nodes.bin 4840 bytes
+  file vectors.bin 1640 bytes
+  FINDING [revoked-slot] record id 42 (slot 41) is soft-deleted but its vector is still stored: vectors.bin offset 360..367
+  file edges.bin 13640 bytes
+  FINDING [pattern] target bytes found in vectors.bin at offset 360
+generation: 2   records: 200 (live 199, revoked 1, zeroed 0)   dim: 2
+files_inspected: 4
+revoked_ranges_nonzero: 1
+pattern_bytes_scanned: 20216
+unauthorized_pattern_matches: 1
+authorized_duplicate_matches: 0
+graph_invariant_status: PASS
+deletion_log: 0 events, none
+findings: 2
+audit_result: FAIL
+++ echo exit=1
+exit=1
