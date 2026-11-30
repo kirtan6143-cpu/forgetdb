@@ -23,7 +23,7 @@
 #define FDB_IMPL_REPAIR        0  /* Friend B: fdb_repair_delete (repair.c)          */
 #endif
 #ifndef FDB_IMPL_REBUILD
-#define FDB_IMPL_REBUILD       0  /* Friend B: fdb_rebuild_live (rebuild.c)          */
+#define FDB_IMPL_REBUILD       1  /* Friend B: fdb_rebuild_live (rebuild.c)          */
 #endif
 
 #endif
