@@ -78,6 +78,24 @@ static void test_modes(void) {
          r.disagree_frac, r.recall_h, r.recall_c, (unsigned long long)r.scored_revoked);
 }
 
+/* The disagreement counter must also count: a soft delete of 30% of the
+ * records around one anchor leaves H's routes going through hidden
+ * records, so some ordered results differ from C on this data set (a
+ * regression check on fixed data, not a general law). */
+static void test_disagreement_counts(void) {
+  uint32_t del[N];
+  size_t n_del;
+  WorldsResult r;
+  WorldsConfig c;
+  CHECK_STATUS(worlds_pick(WP_CLUSTERED, 0.30, 1, g_data, N, DIM, NULL, del, &n_del), FDB_OK);
+  c = cfg(del, n_del, FDB_DEL_SOFT);
+  c.opt.ef_search = 16; /* a narrow beam, so routing differences show */
+  CHECK_STATUS(worlds_run(&c, &r), FDB_OK);
+  printf("CF mode=soft clustered 30%% efS=16: disagree=%.4f score_diff_queries=%zu\n", r.disagree_frac, r.score_diff_queries);
+  CHECK(r.disagree_frac > 0.0);
+  CHECK(r.disagree_frac <= 1.0 && r.score_diff_queries <= NQ);
+}
+
 static void test_null_control(void) {
   WorldsResult r;
   WorldsConfig c = cfg(NULL, 0, FDB_DEL_REPAIR);
@@ -159,6 +177,7 @@ int main(void) {
   REQUIRE(g_data && g_qs);
   test_modes();
   test_null_control();
+  test_disagreement_counts();
   test_patterns();
   test_ties();
   test_before_after_is_wrong();

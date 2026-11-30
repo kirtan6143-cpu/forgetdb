@@ -32,12 +32,23 @@ static Fdb *build(const float *data, size_t n) {
   return db;
 }
 
-/* repair, then erase (what the coordinator does), then check everything */
+/* repair, then erase (what the coordinator does), then check everything.
+ * Contract step 2: every LIVE former in-neighbour p lost one out-edge (to
+ * x) and gets one replacement, so its out-degree does not drop (counted in
+ * g_degree_drops; only small graphs may run out of candidates). */
+static unsigned long g_degree_drops = 0;
 static void repair_and_check(Fdb *db, uint32_t x, int *bad) {
   FdbStatus s;
-  uint32_t u, unreach = 99;
+  uint32_t u, unreach = 99, i, naff = db->nodes[x].in.len;
+  uint32_t aff[64], deg[64];
   char rep[512];
+  for (i = 0; i < naff && i < 64; i++) {
+    aff[i] = db->nodes[x].in.items[i];
+    deg[i] = db->nodes[aff[i]].out.len;
+  }
   s = fdb_repair_delete(db, x);
+  for (i = 0; i < naff && i < 64; i++)
+    if (aff[i] != x && db->nodes[aff[i]].state == FDB_NODE_LIVE && db->nodes[aff[i]].out.len < deg[i]) g_degree_drops++;
   if (s != FDB_OK) {
     fprintf(stderr, "  repair of node %u returned %s\n", x, fdb_status_name(s));
     (*bad)++;
@@ -113,6 +124,7 @@ static double rebuild_recall(const Fdb *db, const float *data, const float *qs, 
 static void test_entry(const float *data, const float *qs) {
   Fdb *db = build(data, 800);
   int bad = 0, i;
+  g_degree_drops = 0;
   for (i = 0; i < 8; i++) repair_and_check(db, db->entry, &bad); /* the entry, again and again */
   CHECK(bad == 0);
   CHECK(db->entry == 8);
@@ -176,6 +188,7 @@ static void test_random(const float *data, const float *qs) {
   for (i = 799; i > 0; i--) { uint32_t j = (uint32_t)tu_below(&r, i + 1), t = order[i]; order[i] = order[j]; order[j] = t; }
   for (i = 0; i < 80; i++) repair_and_check(db, order[i], &bad); /* 10% */
   CHECK(bad == 0);
+  CHECK(g_degree_drops == 0); /* entry, bridge, in-degree and random deletes so far: every in-neighbour got its edge back */
   searches_clean(db, qs, 100);
   printf("REPAIR_RECALL pattern=random deleted=80/800 repair=%.4f rebuild=%.4f\n", recall(db, qs, 200),
          rebuild_recall(db, data, qs, 200));
