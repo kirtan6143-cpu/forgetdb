@@ -67,6 +67,16 @@ int persist_file_exists(const char *dir, const char *name) {
   return st != FDB_ERR_NOT_FOUND;
 }
 
+void persist_remove_leftover_tmp(const char *dir) {
+  static const char *const all[6] = {"vectors.bin", "nodes.bin", "edges.bin", "meta.bin", "pending.bin", "events.bin"};
+  char tmp[64];
+  int k;
+  for (k = 0; k < 6; k++) {
+    (void)fmt_tmp_name(all[k], tmp, sizeof tmp);
+    if (persist_file_exists(dir, tmp)) (void)fdb_path_remove_db_file(dir, tmp);
+  }
+}
+
 uint64_t persist_disk_generation(const char *dir) {
   FmtReader r;
   uint64_t g = 0;
@@ -689,6 +699,7 @@ FdbStatus fdb_save(Fdb *db, const char *dir) {
   if ((s = fdb_path_resolve_dir(dir, res, sizeof res)) != FDB_OK) return s;
   /* never overwrite a folder that is waiting for recovery */
   if (persist_file_exists(dir, "pending.bin")) return FDB_ERR_DIRTY_STATE;
+  persist_remove_leftover_tmp(dir);
   /* never persist a structure that is already broken */
   if ((s = fdb_check_invariants(db, NULL, 0)) != FDB_OK) return s;
   disk = persist_disk_generation(dir);

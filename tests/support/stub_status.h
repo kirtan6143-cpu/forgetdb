@@ -14,10 +14,10 @@
 #define FDB_IMPL_SAVE_OPEN     1  /* Friend A: fdb_save, fdb_open (persist.c)        */
 #endif
 #ifndef FDB_IMPL_SCRUB_SLOT
-#define FDB_IMPL_SCRUB_SLOT    0  /* Friend A: fdb_scrub_slot (delete.c)             */
+#define FDB_IMPL_SCRUB_SLOT    1  /* Friend A: fdb_scrub_slot (delete.c)             */
 #endif
 #ifndef FDB_IMPL_COORDINATOR
-#define FDB_IMPL_COORDINATOR   0  /* Friend A: fdb_delete REPAIR/REBUILD (delete.c)  */
+#define FDB_IMPL_COORDINATOR   1  /* Friend A: fdb_delete REPAIR/REBUILD (delete.c)  */
 #endif
 #ifndef FDB_IMPL_REPAIR
 #define FDB_IMPL_REPAIR        1  /* Friend B: fdb_repair_delete (repair.c)          */

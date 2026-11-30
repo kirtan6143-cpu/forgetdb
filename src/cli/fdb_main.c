@@ -11,6 +11,7 @@
 #include "fdb.h"
 #include "fdb_internal.h" /* trace prints the internal lists (teaching aid) */
 #include "fdb_path.h"     /* database commands: all file access through the path layer */
+#include "recovery.h"
 
 static void usage(void) {
   printf("usage: fdb <command>\n"
@@ -371,6 +372,15 @@ static int cmd_check(int argc, char **argv) {
   return s == FDB_OK ? 0 : 1;
 }
 
+static int cmd_recover(int argc, char **argv) {
+  char msg[512];
+  FdbStatus s;
+  if (argc < 3) { usage(); return 2; }
+  s = fdb_recover(argv[2], msg, sizeof msg);
+  printf("fdb: %s\n", msg);
+  return s == FDB_OK ? 0 : 1;
+}
+
 int main(int argc, char **argv) {
   if (argc < 2 || strcmp(argv[1], "help") == 0 || strcmp(argv[1], "--help") == 0) {
     usage();
@@ -387,6 +397,7 @@ int main(int argc, char **argv) {
   if (strcmp(argv[1], "search") == 0) return cmd_search(argc, argv);
   if (strcmp(argv[1], "delete") == 0) return cmd_delete(argc, argv);
   if (strcmp(argv[1], "check") == 0) return cmd_check(argc, argv);
+  if (strcmp(argv[1], "recover") == 0) return cmd_recover(argc, argv);
   fprintf(stderr, "fdb: unknown command '%s'\n", argv[1]);
   usage();
   return 2;

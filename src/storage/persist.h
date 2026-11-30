@@ -35,6 +35,11 @@ typedef struct {
  * new (created with a marker), or empty (marked). Anything else is refused. */
 FdbStatus persist_prepare_dir(const char *dir);
 
+/* Remove any leftover "<name>.tmp" (from a crash during an earlier write)
+ * for every allowlisted file: such a file may hold an old copy of a vector.
+ * Best effort; called before the coordinator and fdb_save write. */
+void persist_remove_leftover_tmp(const char *dir);
+
 /* 1 if dir holds a file with this allowlisted name (no other checks). */
 int persist_file_exists(const char *dir, const char *name);
 
