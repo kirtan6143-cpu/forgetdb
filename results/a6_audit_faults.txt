@@ -1,0 +1,25 @@
+baseline: clean folder after a release delete: audit PASS, 25084 bytes pattern-scanned
+fault soft-delete ghost                  caught by: fdb-audit [kinds 0x090: record id 77 (slot 76) is soft-deleted but its vector is still stored: vectors.bin offset 2464..2495]
+fault forgotten slot                     caught by: fdb-audit [kinds 0x1a0: record id 77 (slot 76) is ZEROED but vectors.bin offset 2464..2495 is not all zero] and fdb_open -> FDB_ERR_BAD_FORMAT
+fault duplicate in a temporary file      caught by: fdb-audit [kinds 0x082: leftover temporary file 'vectors.bin.tmp' (may hold an old copy)]
+fault stale edge to an erased record     caught by: fdb-audit [kinds 0x140: edges.bin offset 36: edge slot 0 -> slot 76 touches a ZEROED record] and fdb_open -> FDB_ERR_BAD_FORMAT
+fault nonzero tail                       caught by: fdb-audit [kinds 0x108: vectors.bin: length 6444, expected 6440 (tail or truncation)] and fdb_open -> FDB_ERR_BAD_FORMAT
+fault truncated header                   caught by: fdb-audit [kinds 0x008: meta.bin: length 10, expected 96] and fdb_open -> FDB_ERR_BAD_FORMAT
+fault unexpected file with a copy        caught by: fdb-audit [kinds 0x081: unexpected file 'copy.bin']
+fault unexpected file (not openable)     caught by: fdb-audit [kinds 0x001: unexpected file 'README']
+fault unexpected sub-folder              caught by: fdb-audit [kinds 0x001: unexpected non-regular entry 'sub' (folder, link or device)]
+fault altered log (digest)               caught by: fdb-audit [kinds 0x100: the last logged delete (generation 2) does not match the files' checksums]
+fault reordered log                      caught by: fdb-audit [kinds 0x100: events.bin: event 0 has a wrong length or sequence (offset 32)]
+fault truncated log                      caught by: fdb-audit [kinds 0x008: events.bin: checksum mismatch (trailer at offset 119)]
+fault interrupted delete (before mutate) caught by: fdb-audit [kinds 0x004: pending.bin present: a release delete was interrupted (run `fdb recover`)] and fdb_open -> FDB_ERR_DIRTY_STATE
+      recovered: record id 77 (slot 76) erased, graph rebuilt from 199 live records, generation 3
+fault interrupted delete (mixed generations) caught by: fdb-audit [kinds 0x00c: pending.bin present: a release delete was interrupted (run `fdb recover`)] and fdb_open -> FDB_ERR_DIRTY_STATE
+      recovered: record id 77 (slot 76) erased, graph rebuilt from 199 live records, generation 3
+fault interrupted delete (bytes still on disk) caught by: fdb-audit [kinds 0x0ec: pending.bin present: a release delete was interrupted (run `fdb recover`)] and fdb_open -> FDB_ERR_DIRTY_STATE
+      recovered: record id 77 (slot 76) erased, graph rebuilt from 199 live records, generation 3
+recovery refuses a damaged intent             -> FDB_ERR_BAD_FORMAT: refused: pending.bin is damaged (FDB_ERR_BAD_FORMAT), so the record being deleted is unknown; the folder stays blocked (restore it from a backup or inspect it by hand)
+recovery refuses an intent naming another id  -> FDB_ERR_BAD_FORMAT: refused: pending.bin names id 123456 at slot 76, but nodes.bin has another id there; pending.bin kept
+recovery refuses with a corrupt nodes.bin     -> FDB_ERR_BAD_FORMAT: refused: nodes.bin: checksum mismatch (FDB_ERR_BAD_FORMAT); pending.bin kept, the folder stays blocked
+pattern scan: exactly one match for every chunk size 1..103
+identical live vector: listed as an authorised duplicate, audit PASS
+test_audit_faults: 95 checks, 0 failures -> PASS
