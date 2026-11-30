@@ -11,7 +11,7 @@
 #define FDB_STUB_STATUS_H
 
 #ifndef FDB_IMPL_SAVE_OPEN
-#define FDB_IMPL_SAVE_OPEN     0  /* Friend A: fdb_save, fdb_open (persist.c)        */
+#define FDB_IMPL_SAVE_OPEN     1  /* Friend A: fdb_save, fdb_open (persist.c)        */
 #endif
 #ifndef FDB_IMPL_SCRUB_SLOT
 #define FDB_IMPL_SCRUB_SLOT    0  /* Friend A: fdb_scrub_slot (delete.c)             */
