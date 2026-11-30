@@ -61,6 +61,8 @@ FdbStatus worlds_pick(WorldsPattern p, double fraction, uint64_t seed, const flo
   } else if (p == WP_CLUSTERED || p == WP_INDEGREE) {
     KeyId *k = (KeyId *)malloc(n * sizeof *k + 1);
     Fdb *db = NULL;
+    uint64_t s = seed;
+    size_t anchor = n ? (size_t)(sm_next(&s) % n) : 0; /* clustered: a record chosen by the seed */
     if (k == NULL) return FDB_ERR_OOM;
     if (p == WP_INDEGREE) {
       FdbStatus s;
@@ -71,8 +73,8 @@ FdbStatus worlds_pick(WorldsPattern p, double fraction, uint64_t seed, const flo
     }
     for (i = 0; i < n; i++) {
       k[i].id = (uint32_t)i;
-      /* clustered: nearest to record 0 first; in-degree: highest first */
-      k[i].key = p == WP_CLUSTERED ? fdb_l2sq(data, data + i * dim, dim) : -(double)db->nodes[i].in.len;
+      /* clustered: nearest to the anchor first; in-degree: highest first */
+      k[i].key = p == WP_CLUSTERED ? fdb_l2sq(data + anchor * dim, data + i * dim, dim) : -(double)db->nodes[i].in.len;
     }
     fdb_close(db);
     qsort(k, n, sizeof *k, keyid_asc);
@@ -119,11 +121,30 @@ FdbStatus worlds_run(const WorldsConfig *c, WorldsResult *r) {
     if ((s = fdb_insert(h, (FdbId)i, c->data + i * c->dim)) != FDB_OK) goto done;
   r->build_ms = worlds_now_ms() - t0;
   t0 = worlds_now_ms();
-  for (i = 0; i < c->n_del; i++) {
-    if ((s = fdb_delete(h, c->del[i], c->mode)) != FDB_OK) goto done;
-    if (c->mode == FDB_DEL_REPAIR && h->last_delete.used_rebuild_fallback) r->fallback_rebuilds++;
+  if (c->mode == FDB_DEL_REBUILD && c->rebuild_sample > 0 && c->rebuild_sample < c->n_del) {
+    double ts;
+    uint32_t node;
+    for (i = 0; i < c->rebuild_sample; i++)
+      if ((s = fdb_delete(h, c->del[i], c->mode)) != FDB_OK) goto done;
+    ts = worlds_now_ms() - t0;
+    r->per_delete_ms = ts / (double)c->rebuild_sample;
+    r->rebuild_batched = 1;
+    for (i = c->rebuild_sample; i < c->n_del; i++) { /* same end state, one rebuild */
+      if ((s = fdbi_find(h, c->del[i], &node)) != FDB_OK) goto done;
+      if (h->nodes[node].state == FDB_NODE_LIVE && (s = fdbi_set_state(h, node, FDB_NODE_REVOKED)) != FDB_OK) goto done;
+    }
+    if ((s = fdb_rebuild_live(h)) != FDB_OK) goto done;
+    for (i = c->rebuild_sample; i < c->n_del; i++) {
+      if ((s = fdbi_find(h, c->del[i], &node)) != FDB_OK || (s = fdb_scrub_slot(h, node)) != FDB_OK) goto done;
+    }
+  } else {
+    for (i = 0; i < c->n_del; i++) {
+      if ((s = fdb_delete(h, c->del[i], c->mode)) != FDB_OK) goto done;
+      if (c->mode == FDB_DEL_REPAIR && h->last_delete.used_rebuild_fallback) r->fallback_rebuilds++;
+    }
   }
   r->mutate_ms = worlds_now_ms() - t0;
+  if (!r->rebuild_batched) r->per_delete_ms = c->n_del ? r->mutate_ms / (double)c->n_del : 0.0;
   if ((s = fdb_reachability(h, &r->unreachable_h)) != FDB_OK) goto done;
   r->live = (size_t)h->live_count;
 

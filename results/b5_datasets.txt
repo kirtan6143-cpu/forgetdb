@@ -1,0 +1,8 @@
+fdb-gen: wrote results/tmp/clu128.fvecs (10000 vectors, dim 128, 20 clusters, spread 4.000, seed 1, stream 0)
+fdb-gen: wrote results/tmp/clu128_eval.fvecs (200 vectors, dim 128, 20 clusters, spread 4.000, seed 1, stream 2)
+fdb-gen: wrote results/tmp/clu32h.fvecs (10000 vectors, dim 32, 20 clusters, spread 8.000, seed 2, stream 0)
+fdb-gen: wrote results/tmp/clu32h_eval.fvecs (200 vectors, dim 32, 20 clusters, spread 8.000, seed 2, stream 2)
+44343febc9ab62a0  results/tmp/clu128.fvecs
+879a52e2ec37b97b  results/tmp/clu128_eval.fvecs
+dd443dccf0bbe39c  results/tmp/clu32h.fvecs
+78562de502eb1e24  results/tmp/clu32h_eval.fvecs

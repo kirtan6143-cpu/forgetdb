@@ -32,6 +32,13 @@ typedef struct {
   const float *queries;     /* nq * dim (the evaluation set) */
   size_t nq;
   size_t k;
+  /* REBUILD mode only. 0: every deletion goes through fdb_delete (a full
+   * rebuild each time). S > 0: the first S deletions go through fdb_delete
+   * and are timed (per_delete_ms); the rest are revoked, then ONE
+   * fdb_rebuild_live, then each slot is scrubbed. The end state is the
+   * same canonical graph either way (it depends only on the live set;
+   * graph_equal checks it), but S keeps large batches affordable. */
+  size_t rebuild_sample;
 } WorldsConfig;
 
 typedef struct {
@@ -47,13 +54,18 @@ typedef struct {
   uint64_t fallback_rebuilds;         /* repair deletes that fell back to rebuild */
   double build_ms;                    /* inserting all records into H */
   double mutate_ms;                   /* all deletions on H */
+  double per_delete_ms;               /* mean time of one fdb_delete (sampled when batched) */
+  int rebuild_batched;                /* 1 if the REBUILD shortcut above was used */
   double q_med_us, q_p95_us;          /* per-query time on H (after a warm-up pass) */
   double dist_per_query;              /* engine distance calls per evaluation query on H */
 } WorldsResult;
 
 double worlds_now_ms(void);
 
-/* Choose the deletion set (EXPERIMENT_PROTOCOL.md 3). out needs room for n
+/* Choose the deletion set (EXPERIMENT_PROTOCOL.md 3): random (Fisher-Yates
+ * with the seed), clustered (the records nearest an anchor record that the
+ * seed picks, ties by ID), indegree (highest in-degree in a fresh build
+ * first, ties by ID; the seed is not used). out needs room for n
  * IDs; *n_out = floor(fraction * n). WP_INDEGREE builds the graph and so
  * needs opt (others ignore it). */
 FdbStatus worlds_pick(WorldsPattern p, double fraction, uint64_t seed, const float *data, size_t n, uint32_t dim,

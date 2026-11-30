@@ -174,10 +174,10 @@ Event (92 bytes; the leading length makes later versions extendable):
 | 36 | 8 | `live_after` |
 | 44 | 8 | `zeroed_after` |
 | 52 | 8 | `scrubbed_bytes` (bytes of the target slot that were wiped) |
-| 60 | 8 | FNV-1a 64 of `vectors.bin` as written |
-| 68 | 8 | FNV-1a 64 of `nodes.bin` as written |
-| 76 | 8 | FNV-1a 64 of `edges.bin` as written |
-| 84 | 8 | FNV-1a 64 of `meta.bin` as written |
+| 60 | 8 | `vectors.bin`'s checksum field as written (FNV-1a 64 of its content) |
+| 68 | 8 | `nodes.bin`'s checksum field as written (FNV-1a 64 of its content) |
+| 76 | 8 | `edges.bin`'s checksum field as written (FNV-1a 64 of its content) |
+| 84 | 8 | `meta.bin`'s checksum field as written (FNV-1a 64 of its content) |
 
 No record ID, no vector and no hash of a vector is stored in an event (a
 vector hash would let someone test a guessed vector). The digests are of

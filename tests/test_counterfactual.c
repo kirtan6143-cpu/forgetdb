@@ -51,6 +51,14 @@ static void test_modes(void) {
   CHECK(r.graph_equal == 1 && r.disagree_frac == 0.0 && r.score_diff_queries == 0);
   CHECK(r.returned_deleted == 0 && r.scored_revoked == 0 && r.scored_zeroed == 0);
   CHECK(r.recall_h == r.recall_c);
+  /* the batched shortcut reaches the same canonical graph */
+  c.rebuild_sample = 3;
+  {
+    WorldsResult rb;
+    CHECK_STATUS(worlds_run(&c, &rb), FDB_OK);
+    CHECK(rb.rebuild_batched == 1 && rb.graph_equal == 1 && rb.disagree_frac == 0.0 && rb.scored_zeroed == 0);
+  }
+  c.rebuild_sample = 0;
   printf("CF mode=rebuild  graph_equal=%d disagree=%.4f recall_h=%.4f recall_c=%.4f\n", r.graph_equal, r.disagree_frac,
          r.recall_h, r.recall_c);
   /* REPAIR: safe, but not promised to equal C; the difference is measured */
@@ -87,16 +95,18 @@ static void test_patterns(void) {
   CHECK(na == nb && memcmp(a, b, na * sizeof a[0]) == 0);
   CHECK_STATUS(worlds_pick(WP_RANDOM, 0.3, 6, g_data, N, DIM, NULL, b, &nb), FDB_OK);
   CHECK(memcmp(a, b, na * sizeof a[0]) != 0);
-  /* clustered: record 0 first, then the nearest, by exact distance */
-  CHECK_STATUS(worlds_pick(WP_CLUSTERED, 0.05, 0, g_data, N, DIM, NULL, a, &na), FDB_OK);
-  CHECK(na == N / 20 && a[0] == 0);
+  /* clustered: the anchor (picked by the seed) first, then its nearest
+   * records by exact distance; another seed, another anchor */
+  CHECK_STATUS(worlds_pick(WP_CLUSTERED, 0.05, 3, g_data, N, DIM, NULL, a, &na), FDB_OK);
+  CHECK_STATUS(worlds_pick(WP_CLUSTERED, 0.05, 4, g_data, N, DIM, NULL, b, &nb), FDB_OK);
+  CHECK(na == N / 20 && a[0] != b[0]);
   {
     Fdb *db = NULL;
     Hit h[N / 20];
     size_t nh;
     REQUIRE(fdb_create(&o, &db) == FDB_OK);
     for (i = 0; i < N; i++) REQUIRE(fdb_insert(db, i, g_data + i * DIM) == FDB_OK);
-    REQUIRE(fdb_search_exact(db, g_data, N / 20, h, &nh) == FDB_OK);
+    REQUIRE(fdb_search_exact(db, g_data + (size_t)a[0] * DIM, N / 20, h, &nh) == FDB_OK);
     for (i = 0; i < nh; i++) CHECK(h[i].id == a[i]);
     fdb_close(db);
   }

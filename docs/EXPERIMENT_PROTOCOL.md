@@ -36,7 +36,7 @@ result only once it is in a saved run under `results/` with its metadata.
 | Pattern | Rule |
 |---|---|
 | `random` | Fisher-Yates shuffle of all IDs with the run seed; take the first `f * N` |
-| `clustered` | anchor = record 0; delete the `f * N` records nearest to it by exact distance (ties by ID) |
+| `clustered` | anchor = a record picked by the run seed; delete the `f * N` records nearest to it by exact distance (ties by ID), the anchor included. (A fixed anchor would make the three seeds identical trials.) |
 | `indegree` | sort records by in-degree in the freshly built graph, highest first, ties by smaller ID; take the first `f * N` (a structural stress test, labelled as such) |
 
 Fractions `f`: 1%, 10%, 30%. Deletions are applied one by one, in the order
@@ -81,15 +81,28 @@ compiler line and flags in the CSV.
 
 ## 7. Matrix and procedure
 
-Core matrix: 2 datasets x 3 modes x 3 patterns... reduced as in the guide to
-**2 datasets x 3 modes x 2 patterns (`random`, `clustered`) x 3 fractions x
-3 seeds = 108 trials**. `indegree` is an extra stress run (1 seed).
+Core matrix (as in the guide): **2 datasets x 3 modes x 2 patterns
+(`random`, `clustered`) x 3 fractions x 3 seeds = 108 trials**. `indegree`
+is an extra stress run (one seed; the pattern does not use the seed).
 
-1. Pilot: one seed, N = 2,000, every cell, to check run time and catch bugs.
-2. Full: N as large as the run time allows (target 10,000). The run
-   metadata states the N actually used.
+1. Pilot: one seed, N = 2,000, to check run time and catch bugs.
+2. Full: N = 10,000 per dataset, 200 evaluation queries (stream 2).
 3. For each trial build H fresh (no reuse between modes), delete, evaluate,
-   build C, evaluate, write the row.
+   build C, evaluate, write the row (`fdb-bench`, tools/worlds.c).
+
+Two cost-control rules, both recorded in the CSV:
+
+- **REBUILD timing is sampled.** A REBUILD delete re-builds the whole graph
+  (one fresh insertion per live record), so 3,000 of them at N = 10,000
+  would take hours. The first 5 deletions go through `fdb_delete` and are
+  timed (`per_delete_ms`); the rest are revoked and the graph is rebuilt
+  once, then each slot is scrubbed (`rebuild_batched = 1`). The canonical
+  graph depends only on the live set, so the end state is the same; every
+  REBUILD row checks it (`graph_equal = 1` is a hard gate).
+- **Audited deletes are sampled.** For REPAIR and REBUILD, a saved copy is
+  built and the first 3 deletions run through the full coordinator
+  (intent, write, scan, log); the `audited_*` columns are their means. Then
+  the independent scanner runs once (`audit_scan_ms`, `audit_result`).
 
 Report median and range across seeds. Queries inside one graph are not
 independent replications of the graph.
