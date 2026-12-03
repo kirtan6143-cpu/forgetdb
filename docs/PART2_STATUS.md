@@ -117,8 +117,8 @@ belongs to F2 (`docs/DEMO.md`).
   same canonical graph with one rebuild (checked by `graph_equal` in every
   REBUILD row).
 - **Datasets are synthetic only**: SIFT could not be downloaded here.
-- **Receipts (A7), SVG and replay (B6)** are stretch goals and were not
-  started.
+- **Receipts (A7)** and the replay experiment are stretch goals and were
+  not started. B6's SVG picture is done (`fdb-svg`, tag `b-stop-6`).
 
 ## 6. How it works (study guide for the viva)
 
@@ -284,4 +284,5 @@ What the run says (and does not):
 | B4: worlds H, C, E; recall of H and C, ordered-ID disagreement; rebuild makes H == C; `make verify-b` PASS | `fdb-compare`, `test_counterfactual` |
 | B5: CSV rows with dataset, seed, live count, pattern, fraction, mode, M/ef, compiler, recall@10, distance calls, exact fallbacks, separate times (graph change, scrub, save, audit, total); release build; 3 seeds, median and range | `results/b5_bench_*.csv` + `_meta.txt` |
 | Wording: "single-layer proximity graph", never HNSW; no "provably gone"; numbers only from `results/` | Followed in all Part 2 docs |
-| Stretch (A7 receipts, B6 SVG/replay) only if time is left | Not started |
+| Stretch (A7 receipts, B6 SVG/replay) only if time is left | B6 SVG done (`tools/fdb_svg.c`, `results/b6_*.svg`); A7 receipts and replay not started |
+| Friend B's report sections (literature review, results, own implementation part) and viva questions | Drafts in `docs/REPORT/03_literature_review.md`, `08_results.md`, `07_implementation_part2b.md`; answers in `docs/VIVA_B.md` |

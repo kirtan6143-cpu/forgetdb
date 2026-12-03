@@ -1,0 +1,5 @@
+# B6 evidence: fdb-svg on the demo set (fdb-gen demo2d --seed 7), 2026-12-03T17:11Z, cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+fdb-svg: wrote results/b6_repair42.svg (repair, 1 deleted): directed edges before 3200, after 3184; kept 3166, added 18, removed 34
+fdb-svg: wrote results/b6_rebuild42.svg (rebuild, 1 deleted): directed edges before 3200, after 3184; kept 3165, added 19, removed 35
+fdb-svg: wrote results/b6_bridge_repair.svg (repair, 10 deleted): directed edges before 3200, after 3040; kept 3024, added 16, removed 176
+fdb-svg: wrote results/b6_bridge_rebuild.svg (rebuild, 10 deleted): directed edges before 3200, after 3040; kept 3024, added 16, removed 176
